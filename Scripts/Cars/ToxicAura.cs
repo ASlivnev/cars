@@ -24,10 +24,9 @@ public class ToxicAura : MonoBehaviour
 
     void Update()
     {
-        bool dead = health != null && health.isDead;
-        var emission = cloud.emission;
-        emission.enabled = !dead;
-        if(dead) return;
+        // При гибели CarHealth.Die удаляет все частицы машины, в том числе облако.
+        if(health != null && health.isDead) return;
+        if(cloud == null) return;
 
         checkTimer -= Time.deltaTime;
         if(checkTimer > 0f) return;

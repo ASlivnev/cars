@@ -31,6 +31,7 @@ public static class MeshyCarBuilder
         public bool kamikaze;           // добавить KamikazeCar - уникальная механика самолёта
         public System.Type ability;     // особая способность (CarAbility): магнит, лёд...
         public bool toxic;              // ядовитое облако (ToxicAura): соседи заражаются
+        public bool turretGun;          // один пулемёт в башне (на верху модели) с наводкой (TurretGunAim)
         public bool keepGunPlacement;   // пулемёты расставлены вручную в префабе - пересборка их не двигает
         public bool vampire;            // вампиризм (VampireDrain): часть нанесённого урона лечит
         public bool spikedRear;         // колючая корма (SpikedRear): таранящий сзади сам получает урон
@@ -61,7 +62,7 @@ public static class MeshyCarBuilder
         new CarDef{ name = "Frosty", donor = LadaDonor, length = 4.8f, ability = typeof(IceTrailAbility) },
         new CarDef{ name = "Vampulance", donor = TruckDonor, length = 4.5f, ability = typeof(SirenAbility), vampire = true },
         new CarDef{ name = "Stinker", donor = TruckDonor, length = 6.0f, toxic = true },
-        new CarDef{ name = "Bronevik", donor = TruckDonor, length = 5.8f },
+        new CarDef{ name = "Bronevik", donor = TruckDonor, length = 5.8f, turretGun = true },
     };
 
     [MenuItem("Tools/Arena/Build Meshy Cars")]
@@ -285,6 +286,7 @@ public static class MeshyCarBuilder
         float ground = RestWheelCenter(colliders[2], car.transform).y - colliders[2].radius;
         FitGunsAndMines(car, bodyMesh, offset, def.gunsOnWings, ground, ground + frontRadius * 2f);
         if(manualGuns != null) ApplyGunPlacement(car, manualGuns);
+        if(def.turretGun) PlaceTurretGun(car, bodyMesh, offset);
 
         if(def.ability != null && car.GetComponent(def.ability) == null) car.AddComponent(def.ability);
         if(def.spikedRear && car.GetComponent<SpikedRear>() == null) car.AddComponent<SpikedRear>();
@@ -299,6 +301,46 @@ public static class MeshyCarBuilder
         Object.DestroyImmediate(car);
         Debug.Log($"MeshyCarBuilder: {def.name} собран (донор {def.donor}, колёс выделено {realWheels}{(def.kamikaze ? ", пропеллер " + (propeller != null ? "выделен" : "не найден") : "")})");
         return prefab;
+    }
+
+    // ------------------------------------------------------------------ пулемёт в башне
+
+    // Башня - верх модели: 97-й процентиль высоты (антенна выше и тоньше - в счёт не идёт), её
+    // центр и передний край - по вершинам в верхних 0.3 м. Левый ствол ставится в башню дулом
+    // вперёд и получает наводку, правый убирается.
+    static void PlaceTurretGun(GameObject car, Mesh body, Vector3 offset)
+    {
+        Vector3[] vertices = body.vertices;
+        var ys = new List<float>(vertices.Length);
+        foreach(Vector3 v in vertices) ys.Add(v.y + offset.y);
+        ys.Sort();
+        float top = ys[(int)((ys.Count - 1) * 0.97f)];
+
+        Vector3 sum = Vector3.zero;
+        int count = 0;
+        float frontZ = float.MinValue;
+        foreach(Vector3 v in vertices){
+            Vector3 p = v + offset;
+            if(p.y < top - 0.3f || p.y > top + 0.05f) continue;
+            sum += p; count++;
+            frontZ = Mathf.Max(frontZ, p.z);
+        }
+        if(count == 0) return;
+        Vector3 center = sum / count;
+
+        Transform left = FindChild(car.transform, "LeftGun");
+        Transform right = FindChild(car.transform, "RigthRun");
+        CarMachineGuns guns = car.GetComponent<CarMachineGuns>();
+        if(left == null) return;
+
+        Bounds gunBounds = GunBounds(left.GetComponent<MeshFilter>());
+        Vector3 gunLocal = car.transform.InverseTransformPoint(gunBounds.center);
+        Vector3 target = new Vector3(center.x, top - 0.12f, frontZ + 0.15f - gunBounds.extents.z);
+        left.position += car.transform.TransformVector(target - gunLocal);
+        if(left.GetComponent<TurretGunAim>() == null) left.gameObject.AddComponent<TurretGunAim>();
+
+        if(right != null) right.gameObject.SetActive(false);
+        if(guns != null) guns.rightGunPoint = null;
     }
 
     // ------------------------------------------------------------------ ручная расстановка пулемётов
