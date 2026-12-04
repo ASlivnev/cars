@@ -11880,7 +11880,6 @@ GameObject:
   - component: {fileID: 7489519211327669387}
   - component: {fileID: 8325583717556680341}
   - component: {fileID: 2871784485551811242}
-  - component: {fileID: 3500497646770192729}
   m_Layer: 0
   m_Name: LeftGun
   m_TagString: Untagged
@@ -11983,24 +11982,6 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 1, y: 1, z: 1}
   m_Center: {x: 0, y: 0, z: 0}
---- !u!114 &3500497646770192729
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 8395184412297338409}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 986ea6444fa3e4e4db79023099ea8f00, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::TurretGunAim
-  range: 50
-  maxYaw: 30
-  maxUp: 6
-  maxDown: 16
-  turnSpeed: 140
-  idlePitch: 3
 --- !u!1 &8451528837969924127
 GameObject:
   m_ObjectHideFlags: 0

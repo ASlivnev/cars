@@ -31,7 +31,7 @@ public static class MeshyCarBuilder
         public bool kamikaze;           // добавить KamikazeCar - уникальная механика самолёта
         public System.Type ability;     // особая способность (CarAbility): магнит, лёд...
         public bool toxic;              // ядовитое облако (ToxicAura): соседи заражаются
-        public bool turretGun;          // один пулемёт в башне (на верху модели) с наводкой (TurretGunAim)
+        public bool turretGun;          // один пулемёт в башне (на верху модели) вместо двух
         public bool removeTurretBarrel; // вырезать из модели ствол пушки башни (там стоит пулемёт)
         public bool keepGunPlacement;   // пулемёты расставлены вручную в префабе - пересборка их не двигает
         public bool vampire;            // вампиризм (VampireDrain): часть нанесённого урона лечит
@@ -293,7 +293,7 @@ public static class MeshyCarBuilder
         FitGunsAndMines(car, bodyMesh, offset, def.gunsOnWings, ground, ground + frontRadius * 2f);
         if(manualGuns != null) ApplyGunPlacement(car, manualGuns);
         // Пулемёт в башне: при ручной расстановке (keepGunPlacement) не двигаем - только убираем
-        // второй ствол и вешаем наводку.
+        // второй ствол.
         if(def.turretGun) PlaceTurretGun(car, bodyMesh, offset, manualGuns == null);
 
         if(def.ability != null && car.GetComponent(def.ability) == null) car.AddComponent(def.ability);
@@ -315,7 +315,7 @@ public static class MeshyCarBuilder
 
     // Башня - верх модели: 97-й процентиль высоты (антенна выше и тоньше - в счёт не идёт), её
     // центр и передний край - по вершинам в верхних 0.3 м. Левый ствол ставится в башню дулом
-    // вперёд и получает наводку, правый убирается.
+    // вперёд, правый убирается.
     static void PlaceTurretGun(GameObject car, Mesh body, Vector3 offset, bool move)
     {
         Vector3[] vertices = body.vertices;
@@ -347,7 +347,6 @@ public static class MeshyCarBuilder
             Vector3 target = new Vector3(center.x, top - 0.12f, frontZ + 0.15f - gunBounds.extents.z);
             left.position += car.transform.TransformVector(target - gunLocal);
         }
-        if(left.GetComponent<TurretGunAim>() == null) left.gameObject.AddComponent<TurretGunAim>();
 
         if(right != null) right.gameObject.SetActive(false);
         if(guns != null) guns.rightGunPoint = null;
