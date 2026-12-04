@@ -96,6 +96,13 @@ public class ArenaHUD : MonoBehaviour
     TMP_Text speedValue;
     RectTransform radarPlayer;
     RectTransform radarRoot;
+    TMP_Text radarLabel;
+
+    // Разведчик (CarBalance.ScoutCar): радар дальнобойнее и показывает бонусы - точки цвета бонуса.
+    bool playerIsScout;
+    readonly List<RectTransform> pickupBlips = new List<RectTransform>();
+    readonly List<Image> pickupBlipColors = new List<Image>();
+    float RadarRange => playerIsScout ? CarBalance.ScoutRadarRange : radarRange;
     TMP_Text playerDeathsText;
     TMP_Text timerText;
     GameObject deathOverlay;
@@ -202,6 +209,7 @@ public class ArenaHUD : MonoBehaviour
             playerMines = playerCar.GetComponent<CarMineDropper>();
             playerJump = playerCar.GetComponent<CarJumpBooster>();
         }
+        SetScoutRadar(playerCar != null && playerCar.name == CarBalance.ScoutCar);
 
         BuildScoreboard();
         BuildRadarArrows();
@@ -421,6 +429,7 @@ public class ArenaHUD : MonoBehaviour
         selectionSpecial.text = car.GetComponent<KamikazeCar>() != null ? "ОСОБАЯ МАШИНА: ТАРАН-ПОДРЫВ — 50% ПРОЧНОСТИ ЦЕЛИ, САМ ГИБНЕТ"
             : car.GetComponent<SpikedRear>() != null ? "ОСОБАЯ МАШИНА: КОЛЮЧАЯ КОРМА — КТО ТАРАНИТ СЗАДИ, САМ ПОЛУЧАЕТ УРОН"
             : UnlimitedJumps(car) ? "СУПЕРСПОСОБНОСТЬ: БЕСКОНЕЧНЫЕ ПРЫЖКИ"
+            : car.name == CarBalance.ScoutCar ? "РАЗВЕДЧИК: БОНУСЫ ВИДНЫ НА РАДАРЕ, РАДАР ДАЛЬШЕ В " + (CarBalance.ScoutRadarRange / radarRange).ToString("0.#") + " РАЗА"
             : car.name == "Bronevik" ? "БРОНЕВИК: БЕСКОНЕЧНЫЙ ПУЛЕМЁТ · НИТРО, МИН, ПРЫЖКА И БОНУСОВ НЕТ"
             : car.GetComponent<ToxicAura>() != null ? "ЯДОВИТОЕ ОБЛАКО: КТО РЯДОМ, ЗАРАЖАЕТСЯ — 3 С ПО −1 ПРОЧНОСТИ"
             : car.name == "CadillacCar" ? "КАТАФАЛК: ВМЕСТО МИН — ГРОБЫ, " + Mathf.RoundToInt(CarBalance.CoffinDamage) + " УРОНА"
@@ -752,9 +761,58 @@ public class ArenaHUD : MonoBehaviour
         radarPlayer = Img("Player", radarRoot, TriangleSprite(), Color.white).rectTransform;
         Place(radarPlayer, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(16f, 20f));
 
-        TMP_Text label = Txt("Label", radarRoot, "РАДАР", 13, DimTextColor, TextAlignmentOptions.Center);
-        Place(label.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 1f), new Vector2(0f, -6f), new Vector2(120f, 20f));
-        label.characterSpacing = 6f;
+        radarLabel = Txt("Label", radarRoot, "РАДАР", 13, DimTextColor, TextAlignmentOptions.Center);
+        Place(radarLabel.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 1f), new Vector2(0f, -6f), new Vector2(160f, 20f));
+        radarLabel.characterSpacing = 6f;
+    }
+
+    void SetScoutRadar(bool scout)
+    {
+        playerIsScout = scout;
+        if(radarLabel != null) radarLabel.text = scout ? "РАДАР РАЗВЕДЧИКА" : "РАДАР";
+        if(!scout) foreach(RectTransform blip in pickupBlips) blip.gameObject.SetActive(false);
+    }
+
+    // Точка бонуса на радаре: тёмная обводка и цветная середина. Лежит под стрелками врагов.
+    void AddPickupBlip()
+    {
+        Image outline = Img("Pickup Blip", radarRoot, CircleSprite(), new Color(0f, 0f, 0f, 0.75f));
+        RectTransform blip = outline.rectTransform;
+        Place(blip, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(15f, 15f));
+        blip.SetSiblingIndex(radarPlayer.GetSiblingIndex());
+        Image fill = Img("Fill", blip, CircleSprite(), Color.white);
+        Place(fill.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(10f, 10f));
+        pickupBlips.Add(blip);
+        pickupBlipColors.Add(fill);
+    }
+
+    // Бонусы в пределах дальности радара - на своих местах (центр - машина игрока, масштаб
+    // линейный), дальние не показываются. Точки слегка пульсируют, чтобы их было видно на ходу.
+    void UpdatePickupBlips(Vector3 playerPos, Vector3 screenUp, Vector3 screenRight)
+    {
+        if(!playerIsScout) return;
+        bool alive = playerCar != null && !(playerHealth != null && playerHealth.isDead);
+        float range = RadarRange;
+        int used = 0;
+        if(alive){
+            foreach(ArenaPickup pickup in ArenaPickup.Available){
+                if(pickup == null || !pickup.IsAvailable) continue;
+                Vector3 toPickup = pickup.transform.position - playerPos;
+                toPickup.y = 0f;
+                float distance = toPickup.magnitude;
+                if(distance > range) continue;
+
+                if(used == pickupBlips.Count) AddPickupBlip();
+                RectTransform blip = pickupBlips[used];
+                blip.gameObject.SetActive(true);
+                Vector2 pos = new Vector2(Vector3.Dot(toPickup, screenRight), Vector3.Dot(toPickup, screenUp)) / range * 104f;
+                blip.anchoredPosition = pos;
+                blip.localScale = Vector3.one * (1f + 0.15f * Mathf.Sin(Time.time * 5f + used));
+                pickupBlipColors[used].color = ArenaPickup.ColorOf(pickup.type);
+                used++;
+            }
+        }
+        for(int i = used; i < pickupBlips.Count; i++) pickupBlips[i].gameObject.SetActive(false);
     }
 
     void BuildRadarArrows()
@@ -1020,6 +1078,7 @@ public class ArenaHUD : MonoBehaviour
             playerMines = newCar.GetComponent<CarMineDropper>();
             playerJump = newCar.GetComponent<CarJumpBooster>();
             playerAbility = newCar.GetComponent<CarAbility>();
+            SetScoutRadar(newCar.name == CarBalance.ScoutCar);
             foreach(WeaponSlot slot in new[]{ nitroSlot, gunsSlot, minesSlot, jumpSlot }){
                 if(slot != null) slot.lastValue = -1;
             }
@@ -1248,6 +1307,7 @@ public class ArenaHUD : MonoBehaviour
             float heading = Mathf.Atan2(Vector3.Dot(fwd, screenRight), Vector3.Dot(fwd, screenUp)) * Mathf.Rad2Deg;
             radarPlayer.localEulerAngles = new Vector3(0f, 0f, -heading);
         }
+        UpdatePickupBlips(playerPos, screenUp, screenRight);
 
         int playerFrags = playerCar != null ? FragBoard.GetFrags(playerCar.name) : 0;
 
@@ -1297,14 +1357,14 @@ public class ArenaHUD : MonoBehaviour
         Vector2 dir = new Vector2(Vector3.Dot(toEnemy, screenRight), Vector3.Dot(toEnemy, screenUp));
         dir = dir.sqrMagnitude > 0.001f ? dir.normalized : Vector2.up;
 
-        float t = Mathf.Clamp01(distance / radarRange);
+        float t = Mathf.Clamp01(distance / RadarRange);
         float radius = Mathf.Lerp(26f, 100f, t);
         e.radarArrow.anchoredPosition = dir * radius;
         e.radarArrow.localEulerAngles = new Vector3(0f, 0f, -Mathf.Atan2(dir.x, dir.y) * Mathf.Rad2Deg);
         e.radarArrow.localScale = Vector3.one * Mathf.Lerp(1.35f, 0.85f, t);
 
         Color c = e.color;
-        c.a = distance > radarRange ? 0.55f : 1f;
+        c.a = distance > RadarRange ? 0.55f : 1f;
         e.radarImage.color = c;
     }
 

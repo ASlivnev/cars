@@ -48,6 +48,8 @@ public class EnemyCarAI : MonoBehaviour
     [Header("Охота за бонусами (ArenaPickup)")]
     [Tooltip("Дальше этого расстояния (м) бот бонус не видит")]
     public float pickupSightRange = 45f;
+    [Tooltip("Дистанция (м), на которой интерес к сопернику падает вдвое. Разведчику (CarBalance) - больше")]
+    public float targetSightRange = 50f;
     [Tooltip("Слои, которые закрывают обзор на бонус (по умолчанию Obstacles - здания)")]
     public LayerMask pickupSightBlockers = 1 << 6;
     [Tooltip("Ниже этой доли здоровья бот начинает охотиться за аптечками - чем меньше здоровья, тем охотнее")]
@@ -532,7 +534,7 @@ public class EnemyCarAI : MonoBehaviour
         if(candidate.transform == ignoredTarget && Time.time < ignoreTargetUntil) return -1f;
 
         float distance = FlatDistance(transform.position, candidate.transform.position);
-        float score = 1.5f / (1f + distance / 50f);
+        float score = 1.5f / (1f + distance / targetSightRange);
 
         float hp = health.currentHealth / health.maxHealth;
         score += (1f - hp) * (0.4f + 0.6f * aggression);

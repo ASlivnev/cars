@@ -26,7 +26,7 @@ public static class CarBalance
         new Stats("F1Car",          60, 175, 34),  // болид: самый быстрый, разваливается от пары ударов
         new Stats("Kamikaze",       55, 170, 32),  // самолёт: долетел - взорвал, иначе сбит
         new Stats("SportCar",       85, 160, 26),
-        new Stats("SmallCar",       80, 140, 30),  // юркая малышка: слабая, но лучший разгон
+        new Stats("SmallCar",       80, 150, 30),  // разведчик: слабая, лучший разгон, + радар бонусов
         new Stats("Interceptor",   100, 155, 24),  // полицейский перехватчик - быстрый универсал
         new Stats("LowRider",       90, 145, 22),  // + бесконечные прыжки
         new Stats("LadaCar",       105, 135, 20),  // классика - середина во всём
@@ -48,6 +48,12 @@ public static class CarBalance
     public const int StartAmmo = 30;
     public const int LadaExtraAmmo = 15;     // у "Жигулей" патронов чуть больше, чем у всех
     public const float CoffinDamage = 65f;   // гроб катафалка - фиксированный урон
+
+    // Разведчик: на радаре игрока видны бонусы, сам радар дальнобойнее. Бот-разведчик замечает
+    // бонусы и соперников вдвое дальше обычного.
+    public const string ScoutCar = "SmallCar";
+    public const float ScoutRadarRange = 260f;   // у остальных ArenaHUD.radarRange (160)
+    public const float ScoutSightMultiplier = 2f;
 
     // Броневик: единственная фишка - бесконечный пулемёт. Нитро, мин и прыжка нет, бонусы на карте
     // ему недоступны (NoPickups), руль тугой - колёса поворачиваются меньше и медленнее.
@@ -93,6 +99,12 @@ public static class CarBalance
         if(guns != null && car.name == "LadaCar") guns.maxAmmo = StartAmmo + LadaExtraAmmo;
 
         if(car.name == "Bronevik") ApplyArmoredCar(car);
+
+        EnemyCarAI ai = car.GetComponent<EnemyCarAI>();
+        if(ai != null && car.name == ScoutCar){
+            ai.pickupSightRange *= ScoutSightMultiplier;
+            ai.targetSightRange *= ScoutSightMultiplier;
+        }
 
         CarMineDropper mines = car.GetComponent<CarMineDropper>();
         if(mines != null && car.name == "Magnetron"){
