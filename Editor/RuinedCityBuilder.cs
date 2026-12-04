@@ -288,7 +288,7 @@ public static class RuinedCityBuilder
             visual.transform.localPosition = Vector3.zero;
             visual.transform.localRotation = Quaternion.identity;
             visual.transform.localScale = Vector3.one;
-            ReplaceMaterials(visual, def);
+            ConvertToURPLit(visual, def.name, def.metallic, 0.2f);
 
             // Длинную сторону модели разворачиваем вдоль локальной Z - тогда поворот yaw при
             // расстановке однозначен: yaw вдоль улицы ставит машину/автобус/блок вдоль улицы.
@@ -396,6 +396,7 @@ public static class RuinedCityBuilder
                 instance.transform.localScale = Vector3.one * scale;
                 b = RendererBounds(instance);
                 instance.transform.position -= b.center - visual.position;
+                ConvertToURPLit(instance, def.model, 0.2f, 0.5f);
                 foreach(Renderer rend in instance.GetComponentsInChildren<Renderer>()){
                     rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 }
@@ -532,30 +533,44 @@ public static class RuinedCityBuilder
         }
     }
 
-    // Материалы внутри .glb только для чтения - делаем копии рядом (Generated/Mat_*.mat) с
-    // приглушённой металличностью и назначаем их в префабе.
-    static void ReplaceMaterials(GameObject visual, PropDef def)
+    // Материалы из .glb используют ShaderGraph-шейдер UnityGLTF/PBRGraph, который в редакторе с
+    // включённым GPU Resident Drawer рисовался розовым. Поэтому для каждой модели делаем свой
+    // материал на стандартном URP Lit (Generated/Mat_*.mat): та же базовая текстура и цвет,
+    // приглушённая металличность (Meshy отдаёт metallic = 1, и бетон блестел бы как металл),
+    // отрисовка обеих сторон полигонов - у моделей Meshy есть открытые грани.
+    static void ConvertToURPLit(GameObject visual, string assetName, float metallic, float smoothness)
     {
+        Shader lit = Shader.Find("Universal Render Pipeline/Lit");
         int index = 0;
         foreach(Renderer rend in visual.GetComponentsInChildren<Renderer>()){
             Material[] mats = rend.sharedMaterials;
             for(int i = 0; i < mats.Length; i++){
-                if(mats[i] == null) continue;
+                Material source = mats[i];
+                if(source == null) continue;
+
                 // Существующий ассет обновляем на месте, а не пересоздаём - иначе при каждой
                 // пересборке у материала менялся бы GUID и все ссылки в git.
-                string path = GeneratedDir + "/Mat_" + def.name + (index > 0 ? "_" + index : "") + ".mat";
-                Material copy = AssetDatabase.LoadAssetAtPath<Material>(path);
-                if(copy == null){
-                    copy = new Material(mats[i]);
-                    AssetDatabase.CreateAsset(copy, path);
-                }else{
-                    copy.shader = mats[i].shader;
-                    copy.CopyPropertiesFromMaterial(mats[i]);
+                string path = GeneratedDir + "/Mat_" + assetName + (index > 0 ? "_" + index : "") + ".mat";
+                Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+                if(mat == null){
+                    mat = new Material(lit);
+                    AssetDatabase.CreateAsset(mat, path);
                 }
-                if(copy.HasProperty("metallicFactor")) copy.SetFloat("metallicFactor", def.metallic);
-                if(copy.HasProperty("_Metallic")) copy.SetFloat("_Metallic", def.metallic);
-                EditorUtility.SetDirty(copy);
-                mats[i] = copy;
+                mat.shader = lit;
+                mat.shaderKeywords = new string[0];
+
+                Texture baseMap = source.HasProperty("baseColorTexture") ? source.GetTexture("baseColorTexture") : source.mainTexture;
+                Color baseColor = source.HasProperty("baseColorFactor") ? source.GetColor("baseColorFactor") : Color.white;
+                mat.SetTexture("_BaseMap", baseMap);
+                mat.SetColor("_BaseColor", new Color(baseColor.r, baseColor.g, baseColor.b, 1f));
+                mat.SetFloat("_Metallic", metallic);
+                mat.SetFloat("_Smoothness", smoothness);
+                mat.SetFloat("_Cull", (float)UnityEngine.Rendering.CullMode.Off);
+                mat.doubleSidedGI = true;
+                mat.enableInstancing = true;
+                EditorUtility.SetDirty(mat);
+
+                mats[i] = mat;
                 index++;
             }
             rend.sharedMaterials = mats;
