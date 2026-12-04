@@ -89,6 +89,9 @@ public static class RuinedCityBuilder
         new Vector3(-120f, 120f, 135f),
         new Vector3(120f, 120f, -135f),
         new Vector3(0f, 120f, 180f),
+        new Vector3(-60f, 120f, 180f),
+        new Vector3(60f, -120f, 0f),
+        new Vector3(120f, 60f, -90f),
     };
 
     [MenuItem("Tools/Arena/Build Ruined City (Arena2)")]
@@ -103,9 +106,11 @@ public static class RuinedCityBuilder
         EnsureLayer(DestructibleLayer, DestructibleLayerName);
         CreateMaterials();
         BuildPrefabs();
+        MeshyCarBuilder.BuildAll();
 
         var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
         CleanupScene();
+        EnsureMeshyCars();
 
         GameObject city = new GameObject(CityRootName);
         BuildGround(city.transform);
@@ -1297,6 +1302,24 @@ public static class RuinedCityBuilder
     }
 
     // ------------------------------------------------------------------ машины, камера, NavMesh
+
+    // Машины из моделей Meshy (MeshyCarBuilder) - соперники на арене. Добавляются, если их ещё нет.
+    static void EnsureMeshyCars()
+    {
+        var existing = new HashSet<string>();
+        foreach(PrometeoCarController car in Object.FindObjectsByType<PrometeoCarController>(FindObjectsInactive.Include)){
+            existing.Add(car.name);
+        }
+        foreach(MeshyCarBuilder.CarDef def in MeshyCarBuilder.Cars){
+            if(existing.Contains(def.name)) continue;
+            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(MeshyCarBuilder.PrefabPath(def));
+            if(prefab == null) continue;
+            var car = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+            car.name = def.name;
+            CarRole role = car.GetComponent<CarRole>();
+            if(role != null) role.isPlayer = false;
+        }
+    }
 
     // Игрок (CarRole.isPlayer) - на первую точку спавна, остальные - по порядку на остальные точки.
     static void PlaceCars()

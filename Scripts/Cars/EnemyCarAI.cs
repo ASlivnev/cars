@@ -229,6 +229,7 @@ public class EnemyCarAI : MonoBehaviour
     CarHealth lastAttacker;
     int stuckCount;
     int ramBackoffCount;
+    float closeStallTimer;
     float lastRamBackoffTime = -999f;
     Transform ignoredTarget;
     float ignoreTargetUntil;
@@ -328,6 +329,7 @@ public class EnemyCarAI : MonoBehaviour
         }
 
         CheckIfStuck();
+        CheckCloseStall();
         CheckClump();
     }
 
@@ -1341,24 +1343,7 @@ public class EnemyCarAI : MonoBehaviour
             // зависит от скорости удара, поэтому толкаться бесполезно: отъезжаем прямо назад и
             // разгоняемся для нового удара.
             if(currentTarget != null && FlatDistance(transform.position, currentTarget.position) < 7f){
-                ramBackoffCount = Time.time - lastRamBackoffTime < 12f ? ramBackoffCount + 1 : 1;
-                lastRamBackoffTime = Time.time;
-                isReversing = true;
-
-                // Третий отъезд подряд, а разогнаться так и не выходит (сцепились, позади стена) -
-                // откатываемся подальше в самую свободную сторону и на время бросаем эту цель.
-                if(ramBackoffCount >= 3){
-                    ramBackoffCount = 0;
-                    reverseTimer = Random.Range(2f, 3f);
-                    reverseTargetDirection = FindBestReverseDirection();
-                    ignoredTarget = currentTarget;
-                    ignoreTargetUntil = Time.time + 6f;
-                    ChooseBestTarget(true);
-                    return;
-                }
-
-                reverseTimer = Random.Range(1.2f, 1.8f);
-                reverseTargetDirection = transform.forward;
+                StartRamBackoff();
                 return;
             }
 
@@ -1379,6 +1364,41 @@ public class EnemyCarAI : MonoBehaviour
                 reverseTimer = Random.Range(reverseDurationMin, reverseDurationMax);
             }
         }
+    }
+
+    // Отъезд для нового разгона после тарана без скорости. Третий отъезд подряд за 12 секунд, а
+    // разогнаться так и не выходит (сцепились, позади стена) - откатываемся подальше в самую
+    // свободную сторону и на время бросаем эту цель.
+    void StartRamBackoff()
+    {
+        closeStallTimer = 0f;
+        ramBackoffCount = Time.time - lastRamBackoffTime < 12f ? ramBackoffCount + 1 : 1;
+        lastRamBackoffTime = Time.time;
+        isReversing = true;
+
+        if(ramBackoffCount >= 3){
+            ramBackoffCount = 0;
+            reverseTimer = Random.Range(2f, 3f);
+            reverseTargetDirection = FindBestReverseDirection();
+            ignoredTarget = currentTarget;
+            ignoreTargetUntil = Time.time + 6f;
+            ChooseBestTarget(true);
+            return;
+        }
+
+        reverseTimer = Random.Range(1.2f, 1.8f);
+        reverseTargetDirection = transform.forward;
+    }
+
+    // Упёрлись в цель и толкаем её почти без скорости - урона от этого нет (он зависит от
+    // скорости удара). Машину при этом слегка покачивает, и проверка застревания по смещению
+    // такое не ловит - поэтому отдельный таймер "медленно и вплотную к цели".
+    void CheckCloseStall()
+    {
+        bool stalled = currentTarget != null && !isReversing && reverseCooldownTimer <= 0f
+            && FlatDistance(transform.position, currentTarget.position) < 7f && Mathf.Abs(car.carSpeed) < 8f;
+        closeStallTimer = stalled ? closeStallTimer + Time.deltaTime : 0f;
+        if(closeStallTimer > 1.5f) StartRamBackoff();
     }
 
     void HandleReverse()

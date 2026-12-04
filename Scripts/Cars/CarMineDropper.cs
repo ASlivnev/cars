@@ -52,11 +52,15 @@ public class CarMineDropper : MonoBehaviour
         }
     }
 
-    // Пополнение мин (бонус на карте), заодно включает мины, если они были выключены через CarRole.
-    public void AddMines(int amount)
+    // Пополнение мин (бонус на карте), не больше max. Выключенные через CarRole мины бонус
+    // включает. false - уже полный запас, бонус не нужен.
+    public bool AddMines(int amount, int max)
     {
-        minesLeft += amount;
+        int current = enabled ? minesLeft : 0;
+        if(current >= max) return false;
+        minesLeft = Mathf.Min(current + amount, max);
         enabled = true;
+        return true;
     }
 
     // Публичная установка мины - используется и игроком (через Update() выше), и EnemyCarAI для

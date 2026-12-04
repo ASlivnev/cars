@@ -59,9 +59,12 @@ public class CarMachineGuns : MonoBehaviour
 
     // Пополнение патронов (бонус на карте). Если пулемёты на этой машине были выключены через
     // CarRole, бонус их включает и снова показывает стволы.
-    public void AddAmmo(int amount)
+    // Не больше max патронов. false - уже полный запас, бонус не нужен.
+    public bool AddAmmo(int amount, int max)
     {
-        ammoLeft += amount;
+        int current = enabled ? ammoLeft : 0;
+        if(current >= max) return false;
+        ammoLeft = Mathf.Min(current + amount, max);
         if(!enabled){
             enabled = true;
             CarRole role = GetComponent<CarRole>();
@@ -71,6 +74,7 @@ public class CarMachineGuns : MonoBehaviour
                 }
             }
         }
+        return true;
     }
 
     // Публичный "спуск курка" на один кадр - используется и игроком (через Update() выше), и

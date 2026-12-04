@@ -64,11 +64,15 @@ public class CarJumpBooster : MonoBehaviour
 
     public int UsesLeft => usesLeft;
 
-    // Пополнение зарядов (бонус на карте), заодно включает прыжок, если он был выключен через CarRole.
-    public void AddUses(int amount)
+    // Пополнение зарядов (бонус на карте), не больше max. Выключенный через CarRole прыжок бонус
+    // включает. false - уже полный запас, бонус не нужен.
+    public bool AddUses(int amount, int max)
     {
-        usesLeft += amount;
+        int current = enabled ? usesLeft : 0;
+        if(current >= max) return false;
+        usesLeft = Mathf.Min(current + amount, max);
         enabled = true;
+        return true;
     }
 
     // Публичный прыжок - на случай, если позже понадобится вызывать его из EnemyCarAI, как и

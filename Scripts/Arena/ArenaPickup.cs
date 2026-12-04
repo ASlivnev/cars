@@ -16,6 +16,8 @@ public class ArenaPickup : MonoBehaviour
     public PickupType type;
     [Tooltip("Сколько даёт бонус: здоровье - в долях от maxHealth (0.4 = 40%), нитро и прыжок - зарядов, пулемёт - патронов, мины - штук")]
     public float amount = 1f;
+    [Tooltip("Максимум зарядов нитро, мин и прыжков (и ящиков патронов - для пулемёта это maxCharges * amount патронов). Если запас уже полный, бонус не подбирается")]
+    public int maxCharges = 3;
     [Tooltip("Через сколько секунд бонус появляется снова после подбора")]
     public float respawnTime = 25f;
 
@@ -83,9 +85,10 @@ public class ArenaPickup : MonoBehaviour
     // false - бонус машине не пригодился (аптечка при полном здоровье, пулемёт на машине без
     // стволов) и остаётся лежать.
     //
-    // Нитро, мины и прыжок можно подобрать, даже если у машины этого оружия не было вовсе:
-    // компонент добавляется на лету со своими зарядами по умолчанию (maxUses/maxMines). Пулемёту
-    // нужны точки стволов на модели, поэтому без CarMachineGuns на префабе он не подбирается.
+    // Запас каждого оружия ограничен maxCharges: если он уже полный, бонус машине не нужен и
+    // остаётся лежать. Нитро, мины и прыжок можно подобрать, даже если у машины этого оружия не было
+    // вовсе - компонент добавляется на лету и сразу получает заряды бонуса. Пулемёту нужны точки
+    // стволов на модели, поэтому без CarMachineGuns на префабе он не подбирается.
     bool Apply(CarHealth car)
     {
         int count = Mathf.RoundToInt(amount);
@@ -93,30 +96,27 @@ public class ArenaPickup : MonoBehaviour
             case PickupType.Health:
                 return car.Heal(car.maxHealth * amount) > 0f;
             case PickupType.Nitro:
-                if(GetOrAdd(car, out CarNitro nitro)) nitro.AddUses(count);
-                return true;
+                return GetOrAdd<CarNitro>(car).AddUses(count, maxCharges);
             case PickupType.MachineGun:
                 CarMachineGuns guns = car.GetComponent<CarMachineGuns>();
-                if(guns == null) return false;
-                guns.AddAmmo(count);
-                return true;
+                return guns != null && guns.AddAmmo(count, count * maxCharges);
             case PickupType.Mines:
-                if(GetOrAdd(car, out CarMineDropper mines)) mines.AddMines(count);
-                return true;
+                return GetOrAdd<CarMineDropper>(car).AddMines(count, maxCharges);
             case PickupType.Jump:
-                if(GetOrAdd(car, out CarJumpBooster jump)) jump.AddUses(count);
-                return true;
+                return GetOrAdd<CarJumpBooster>(car).AddUses(count, maxCharges);
         }
         return false;
     }
 
-    // true - компонент уже был (пополняем), false - только что добавлен с зарядами по умолчанию.
-    static bool GetOrAdd<T>(CarHealth car, out T component) where T : Component
+    // Добавленный на лету компонент выключается до пополнения: его стартовые заряды по умолчанию
+    // (maxUses/maxMines) не в счёт, машина получает ровно то, что даёт бонус.
+    static T GetOrAdd<T>(CarHealth car) where T : Behaviour
     {
-        component = car.GetComponent<T>();
-        if(component != null) return true;
+        T component = car.GetComponent<T>();
+        if(component != null) return component;
         component = car.gameObject.AddComponent<T>();
-        return false;
+        component.enabled = false;
+        return component;
     }
 
     void SetAvailable(bool available)

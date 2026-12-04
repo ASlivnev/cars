@@ -71,6 +71,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ArenaPickup
   type: 3
   amount: 2
+  maxCharges: 3
   respawnTime: 25
   visual: {fileID: 5013725076443092095}
   spinSpeed: 90

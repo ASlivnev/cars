@@ -21,6 +21,7 @@ public class ArenaHUD : MonoBehaviour
     public Color[] enemyColors = {
         new Color(1f, 0.27f, 0.27f), new Color(1f, 0.6f, 0.15f), new Color(1f, 0.92f, 0.2f), new Color(0.45f, 1f, 0.3f),
         new Color(0.2f, 0.95f, 0.95f), new Color(0.35f, 0.55f, 1f), new Color(0.85f, 0.4f, 1f), new Color(1f, 0.45f, 0.75f),
+        new Color(0.6f, 0.4f, 0.2f), new Color(0.75f, 0.85f, 1f), new Color(0.1f, 0.6f, 0.35f),
     };
     [Tooltip("Дистанция (м), соответствующая краю радара. Враги дальше рисуются на краю, полупрозрачными")]
     public float radarRange = 160f;
