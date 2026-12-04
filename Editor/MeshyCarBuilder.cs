@@ -120,12 +120,13 @@ public static class MeshyCarBuilder
         // --- колёса: все четыре, или только передняя пара (шасси самолёта: два колеса спереди и
         // маленькое хвостовое по центру - его заменяет невидимая задняя пара коллайдеров)
         // У самолёта габаритная ширина - размах крыльев, колёса шасси ближе к центру в долях от неё.
-        Wheel[] wheels = FindWheels(islands, all, def.gunsOnWings ? 0.05f : 0.15f); // FL, FR, RL, RR, могут быть null
+        Wheel[] wheels = FindWheels(islands, all, def.gunsOnWings ? 0.05f : 0.15f, out List<Wheel> extraWheels); // FL, FR, RL, RR, могут быть null
         bool frontFound = wheels[0] != null && wheels[1] != null;
         bool allFound = frontFound && wheels[2] != null && wheels[3] != null;
         int realWheels = allFound ? 4 : frontFound ? 2 : 0;
         var cutTriangles = new HashSet<int>();
         for(int i = 0; i < realWheels; i++) cutTriangles.UnionWith(wheels[i].triangles);
+        foreach(Wheel w in extraWheels) cutTriangles.UnionWith(w.triangles);
         if(realWheels < 4){
             Debug.LogWarning($"MeshyCarBuilder: у {def.name} выделено колёс: {realWheels} из 4 - остальные коллайдеры колёс будут невидимыми");
         }
@@ -208,14 +209,13 @@ public static class MeshyCarBuilder
             newWheels[i] = wheelGo;
 
             if(i < realWheels){
+                // Колесо Meshy вырезано из кузова; на его место - стандартное колесо проекта нужного
+                // размера (у сгенерированных колёс "грязная" текстура и форма).
                 Wheel w = wheels[i];
-                Vector3 center = w.bounds.center;
-                Mesh wheelMesh = BuildMesh(def.name + "_" + names[i], verts, normals, uvs, tris, t => w.triangles.Contains(t), center, scale);
-                Vector3 carCenter = center * scale + offset;
+                Vector3 carCenter = w.bounds.center * scale + offset;
                 wheelGo.transform.localPosition = carCenter;
-                wheelGo.AddComponent<MeshFilter>().sharedMesh = wheelMesh;
-                wheelGo.AddComponent<MeshRenderer>().sharedMaterial = material;
                 float radius = Mathf.Max(w.bounds.size.y, w.bounds.size.z) * 0.5f * scale;
+                AddStandardWheel(wheelGo.transform, names[i], radius, w.bounds.size.x * scale);
                 if(i == 0) frontRadius = radius;
                 PlaceWheelCollider(colliders[i], carCenter, radius, car.transform);
             }else if(realWheels == 2){
@@ -229,6 +229,16 @@ public static class MeshyCarBuilder
                 wheelGo.transform.position = colliders[i].transform.position;
             }
         }
+        // Лишние колёса (средняя ось) - тоже стандартные, неподвижные, на кузове.
+        foreach(Wheel w in extraWheels){
+            var extra = new GameObject("ExtraWheel");
+            extra.layer = car.layer;
+            extra.transform.SetParent(body.transform, false);
+            extra.transform.localPosition = w.bounds.center * scale;
+            bool left = w.bounds.center.x < all.center.x;
+            AddStandardWheel(extra.transform, left ? "RearLeftWheel" : "RearRightWheel", Mathf.Max(w.bounds.size.y, w.bounds.size.z) * 0.5f * scale, w.bounds.size.x * scale);
+        }
+
         controller.frontLeftMesh = newWheels[0];
         controller.frontRightMesh = newWheels[1];
         controller.rearLeftMesh = newWheels[2];
@@ -262,6 +272,37 @@ public static class MeshyCarBuilder
         Object.DestroyImmediate(car);
         Debug.Log($"MeshyCarBuilder: {def.name} собран (донор {def.donor}, колёс выделено {realWheels}{(def.kamikaze ? ", пропеллер " + (propeller != null ? "выделен" : "не найден") : "")})");
         return prefab;
+    }
+
+    // ------------------------------------------------------------------ стандартные колёса
+
+    // Колёса берутся из префаба машины проекта (меши Prometheus: у левых и правых колёс
+    // свои, зеркальные), центр меша - в оси колеса, ось - вдоль X.
+    const string StandardWheelsPrefab = PrefabsDir + "/SportCar.prefab";
+
+    static void AddStandardWheel(Transform wheel, string wheelName, float radius, float width)
+    {
+        GameObject source = AssetDatabase.LoadAssetAtPath<GameObject>(StandardWheelsPrefab);
+        Transform src = source != null ? FindChild(source.transform, wheelName) : null;
+        MeshFilter srcFilter = src != null ? src.GetComponent<MeshFilter>() : null;
+        if(srcFilter == null || srcFilter.sharedMesh == null){
+            Debug.LogWarning("MeshyCarBuilder: нет стандартного колеса " + wheelName + " в " + StandardWheelsPrefab);
+            return;
+        }
+        Mesh mesh = srcFilter.sharedMesh;
+        Bounds mb = mesh.bounds;
+        float diameter = Mathf.Max(mb.size.y, mb.size.z);
+        float k = radius * 2f / diameter;
+        // Ширина - по колесу Meshy, но в разумных пропорциях к диаметру.
+        float kx = Mathf.Clamp(width, radius * 0.5f, radius * 1.2f) / mb.size.x;
+
+        var tire = new GameObject("Tire");
+        tire.layer = wheel.gameObject.layer;
+        tire.transform.SetParent(wheel, false);
+        tire.transform.localScale = new Vector3(kx, k, k);
+        tire.transform.localPosition = -Vector3.Scale(mb.center, tire.transform.localScale);
+        tire.AddComponent<MeshFilter>().sharedMesh = mesh;
+        tire.AddComponent<MeshRenderer>().sharedMaterials = src.GetComponent<MeshRenderer>().sharedMaterials;
     }
 
     // ------------------------------------------------------------------ анализ меша
@@ -324,7 +365,10 @@ public static class MeshyCarBuilder
     // Колесо - части у самого низа модели, сбоку от центра, примерно круглые в профиле (высота
     // близка к длине по Z). В каждом из четырёх углов берётся самая крупная такая часть, и к ней
     // добавляются все мелкие части внутри её габаритов (диск, колпак, ступица).
-    static Wheel[] FindWheels(List<Island> islands, Bounds all, float sideFraction)
+    static Wheel[] FindWheels(List<Island> islands, Bounds all, float sideFraction) => FindWheels(islands, all, sideFraction, out _);
+
+    // extras - остальные колёса сверх четырёх (средняя ось грузовика): их тоже вырезаем из кузова.
+    static Wheel[] FindWheels(List<Island> islands, Bounds all, float sideFraction, out List<Wheel> extras)
     {
         float h = all.size.y, w = all.size.x;
         var candidates = new List<Island>();
@@ -349,6 +393,30 @@ public static class MeshyCarBuilder
                 if(best == null || c.bounds.size.y > best.bounds.size.y) best = c;
             }
             if(best != null) wheels[q] = GrowPart(best, islands, h);
+        }
+
+        extras = new List<Wheel>();
+        float sumD = 0f, minY = 0f;
+        int found = 0;
+        foreach(Wheel wheel in wheels){
+            if(wheel == null) continue;
+            sumD += wheel.bounds.size.y; minY += wheel.bounds.min.y; found++;
+        }
+        if(found < 4) return wheels;
+        float meanD = sumD / found;
+        minY /= found;
+        foreach(Island c in candidates){
+            // Только настоящие колёса: того же диаметра и на той же высоте, что найденные четыре.
+            if(Mathf.Abs(c.bounds.size.y - meanD) > meanD * 0.25f) continue;
+            if(Mathf.Abs(c.bounds.min.y - minY) > meanD * 0.2f) continue;
+            bool taken = false;
+            foreach(Wheel wheel in wheels){
+                if(wheel != null && wheel.bounds.Intersects(c.bounds)){ taken = true; break; }
+            }
+            foreach(Wheel extra in extras){
+                if(extra.bounds.Intersects(c.bounds)){ taken = true; break; }
+            }
+            if(!taken) extras.Add(GrowPart(c, islands, h));
         }
         return wheels;
     }
