@@ -89,13 +89,11 @@ public class CarRole : MonoBehaviour
             }
         }
 
-        // AudioListener на префабе - только для игрока. Раз этот же префаб используется и для
-        // ботов, при нескольких инстансах на сцене AudioListener окажется сразу на всех машинах,
-        // а Unity поддерживает только один активный слушатель одновременно ("There are N audio
-        // listeners in the scene").
-        AudioListener audioListener = GetComponentInChildren<AudioListener>();
-        if(audioListener != null){
-            audioListener.enabled = isPlayer;
+        // Слушатель звука - один на сцену (PlayerAudioListener, ездит за игроком). Свои
+        // AudioListener на префабах машин выключаем все: их где-то нет, где-то по два.
+        foreach(AudioListener audioListener in GetComponentsInChildren<AudioListener>(true)){
+            audioListener.enabled = false;
         }
+        PlayerAudioListener.Ensure();
     }
 }

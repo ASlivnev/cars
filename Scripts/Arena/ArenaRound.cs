@@ -168,8 +168,6 @@ public class ArenaRound : MonoBehaviour
             }
             e.car.useUI = player;
             e.car.isPlayerControlled = player;
-            AudioListener listener = e.car.GetComponentInChildren<AudioListener>();
-            if(listener != null) listener.enabled = player;
             // У игрока ИИ так и не запускался; у ботов EnemyCarAI.Start сам снимет isPlayerControlled.
             EnemyCarAI ai = e.car.GetComponent<EnemyCarAI>();
             if(ai != null) ai.enabled = !player;
