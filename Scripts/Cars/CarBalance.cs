@@ -36,6 +36,7 @@ public static class CarBalance
         new Stats("Bukhanka",      140, 120, 16),
         new Stats("Vampulance",    120, 140, 19),  // + сирена и вампиризм
         new Stats("Stinker",       160, 115, 14),  // + ядовитое облако
+        new Stats("Jammer",        130, 130, 17),  // + поле помех: соседи без оружия
         new Stats("Rampage",       150, 130, 16),  // + колючая корма
         new Stats("TruckCar",      190, 115, 13),  // грузовик-танк
         new Stats("Magnetron",     210, 105, 12),  // + магнит

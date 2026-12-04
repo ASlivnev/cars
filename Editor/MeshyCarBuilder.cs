@@ -31,6 +31,7 @@ public static class MeshyCarBuilder
         public bool kamikaze;           // добавить KamikazeCar - уникальная механика самолёта
         public System.Type ability;     // особая способность (CarAbility): магнит, лёд...
         public bool toxic;              // ядовитое облако (ToxicAura): соседи заражаются
+        public bool jammer;             // поле помех (JammerAura): соседи не могут пользоваться оружием
         public bool turretGun;          // один пулемёт в башне (на верху модели) вместо двух
         public bool removeTurretBarrel; // вырезать из модели ствол пушки башни (там стоит пулемёт)
         public bool keepGunPlacement;   // пулемёты расставлены вручную в префабе - пересборка их не двигает
@@ -63,6 +64,7 @@ public static class MeshyCarBuilder
         new CarDef{ name = "Frosty", donor = LadaDonor, length = 4.8f, ability = typeof(IceTrailAbility) },
         new CarDef{ name = "Vampulance", donor = TruckDonor, length = 4.5f, ability = typeof(SirenAbility), vampire = true },
         new CarDef{ name = "Stinker", donor = TruckDonor, length = 6.0f, toxic = true },
+        new CarDef{ name = "Jammer", donor = TruckDonor, length = 5.4f, jammer = true },
         new CarDef{ name = "Bronevik", donor = TruckDonor, length = 5.8f, turretGun = true, removeTurretBarrel = true, keepGunPlacement = true },
     };
 
@@ -300,6 +302,7 @@ public static class MeshyCarBuilder
         if(def.spikedRear && car.GetComponent<SpikedRear>() == null) car.AddComponent<SpikedRear>();
         if(def.vampire && car.GetComponent<VampireDrain>() == null) car.AddComponent<VampireDrain>();
         if(def.toxic && car.GetComponent<ToxicAura>() == null) car.AddComponent<ToxicAura>();
+        if(def.jammer && car.GetComponent<JammerAura>() == null) car.AddComponent<JammerAura>();
 
         if(def.kamikaze && car.GetComponent<KamikazeCar>() == null){
             car.AddComponent<KamikazeCar>();

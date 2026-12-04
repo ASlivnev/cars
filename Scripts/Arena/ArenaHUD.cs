@@ -97,6 +97,8 @@ public class ArenaHUD : MonoBehaviour
     RectTransform radarPlayer;
     RectTransform radarRoot;
     TMP_Text radarLabel;
+    TMP_Text jammedText;     // "ПОМЕХИ" над оружием, пока игрок в поле глушилки
+    CanvasGroup weaponsGroup;
 
     // Разведчик (CarBalance.ScoutCar): радар дальнобойнее и показывает бонусы - точки цвета бонуса.
     bool playerIsScout;
@@ -431,6 +433,7 @@ public class ArenaHUD : MonoBehaviour
             : UnlimitedJumps(car) ? "СУПЕРСПОСОБНОСТЬ: БЕСКОНЕЧНЫЕ ПРЫЖКИ"
             : car.name == CarBalance.ScoutCar ? "РАЗВЕДЧИК: БОНУСЫ ВИДНЫ НА РАДАРЕ, РАДАР ДАЛЬШЕ В " + (CarBalance.ScoutRadarRange / radarRange).ToString("0.#") + " РАЗА"
             : car.name == "Bronevik" ? "БРОНЕВИК: БЕСКОНЕЧНЫЙ ПУЛЕМЁТ · НИТРО, МИН, ПРЫЖКА И БОНУСОВ НЕТ"
+            : car.GetComponent<JammerAura>() != null ? "ГЛУШИЛКА: В РАДИУСЕ " + Mathf.RoundToInt(car.GetComponent<JammerAura>().radius) + " М ВРАГИ НЕ МОГУТ ПОЛЬЗОВАТЬСЯ ОРУЖИЕМ И СПОСОБНОСТЯМИ"
             : car.GetComponent<ToxicAura>() != null ? "ЯДОВИТОЕ ОБЛАКО: КТО РЯДОМ, ЗАРАЖАЕТСЯ — 3 С ПО −1 ПРОЧНОСТИ"
             : car.name == "CadillacCar" ? "КАТАФАЛК: ВМЕСТО МИН — ГРОБЫ, " + Mathf.RoundToInt(CarBalance.CoffinDamage) + " УРОНА"
             : car.name == "LadaCar" ? "ОСОБЕННОСТЬ: +" + CarBalance.LadaExtraAmmo + " ПАТРОНОВ К ПУЛЕМЁТУ"
@@ -888,6 +891,11 @@ public class ArenaHUD : MonoBehaviour
     void BuildWeaponSlots()
     {
         RectTransform bar = NewRect("Weapons", canvasRect, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 30f), new Vector2(4 * 150f + 3 * 14f, 104f));
+        weaponsGroup = bar.gameObject.AddComponent<CanvasGroup>();
+        jammedText = Txt("Jammed", canvasRect, "ПОМЕХИ · ОРУЖИЕ ЗАГЛУШЕНО", 22, JammerAura.JamColor, TextAlignmentOptions.Center);
+        Place(jammedText.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 144f), new Vector2(600f, 30f));
+        jammedText.characterSpacing = 4f;
+        jammedText.gameObject.SetActive(false);
 
         nitroSlot = WeaponSlotUI(bar, 0, "НИТРО", KeyName(playerNitro != null ? playerNitro.activateKey : KeyCode.Q), ArenaPickup.ColorOf(ArenaPickup.PickupType.Nitro));
         gunsSlot = WeaponSlotUI(bar, 1, "ПУЛЕМЁТ", KeyName(playerGuns != null ? playerGuns.fireKey : KeyCode.LeftControl), ArenaPickup.ColorOf(ArenaPickup.PickupType.MachineGun));
@@ -1216,6 +1224,13 @@ public class ArenaHUD : MonoBehaviour
 
     void UpdateWeapons()
     {
+        bool jammed = playerCar != null && JammerAura.IsJammed(playerCar);
+        if(jammedText != null){
+            jammedText.gameObject.SetActive(jammed);
+            if(jammed) jammedText.alpha = 0.6f + 0.4f * Mathf.Sin(Time.time * 10f);
+        }
+        if(weaponsGroup != null) weaponsGroup.alpha = jammed ? 0.45f : 1f;
+
         // Бонус может добавить оружие, которого у машины не было, - подхватываем его.
         if(playerCar != null){
             if(playerNitro == null) playerNitro = playerCar.GetComponent<CarNitro>();

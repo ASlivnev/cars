@@ -86,6 +86,7 @@ public class CarJumpBooster : MonoBehaviour
         // "вооружение"). Вызов публичного метода не блокируется выключенным компонентом сам по
         // себе (это влияет только на автоматические Update/FixedUpdate), поэтому проверяем сами.
         if(!enabled || !car.enabled || (!unlimited && usesLeft <= 0)) return;
+        if(JammerAura.IsJammed(this)) return;   // поле помех глушилки
         if(!IsGrounded()) return;
 
         if(!unlimited) usesLeft--;

@@ -69,6 +69,7 @@ public class CarNitro : MonoBehaviour
         // вооружение). Вызов публичного метода не блокируется выключенным компонентом сам по
         // себе (это влияет только на автоматические Update/FixedUpdate), поэтому проверяем сами.
         if(!enabled || isBoosting || !car.enabled || usesLeft <= 0) return;
+        if(JammerAura.IsJammed(this)) return;   // поле помех глушилки
         StartBoost();
     }
 
@@ -78,7 +79,7 @@ public class CarNitro : MonoBehaviour
 
         // Машина могла умереть (car.enabled = false в CarHealth.Die()) прямо во время разгона -
         // тогда нитро нужно оборвать, а не продолжать толкать уже неуправляемый обломок.
-        if(!car.enabled){
+        if(!car.enabled || JammerAura.IsJammed(this)){
             StopBoost();
             return;
         }

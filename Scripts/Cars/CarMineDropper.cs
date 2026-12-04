@@ -82,6 +82,7 @@ public class CarMineDropper : MonoBehaviour
         // вооружение). Вызов публичного метода не блокируется выключенным компонентом сам по
         // себе (это влияет только на автоматические Update/FixedUpdate), поэтому проверяем сами.
         if(!enabled || !car.enabled || minesLeft <= 0) return;
+        if(JammerAura.IsJammed(this)) return;   // поле помех глушилки
         DropMine();
     }
 

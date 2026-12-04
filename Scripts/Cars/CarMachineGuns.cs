@@ -92,6 +92,7 @@ public class CarMachineGuns : MonoBehaviour
         // вооружение). Вызов публичного метода не блокируется выключенным компонентом сам по
         // себе (это влияет только на автоматические Update/FixedUpdate), поэтому проверяем сами.
         if(!enabled || !car.enabled || fireTimer > 0f || ammoLeft <= 0) return;
+        if(JammerAura.IsJammed(this)) return;   // поле помех глушилки
 
         fireTimer = 1f / shotsPerSecond;
         Fire();

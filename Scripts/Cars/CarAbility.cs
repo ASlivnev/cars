@@ -33,6 +33,10 @@ public abstract class CarAbility : MonoBehaviour
             return;
         }
 
+        // В поле помех глушилки способность обрывается и не включается (перезарядка идёт).
+        bool jammed = JammerAura.IsJammed(this);
+        if(IsActive && jammed) Stop();
+
         if(IsActive){
             activeLeft -= Time.deltaTime;
             Tick();
@@ -48,7 +52,7 @@ public abstract class CarAbility : MonoBehaviour
         bool wants = car.isPlayerControlled
             ? Input.GetKeyDown(activateKey) || TouchControls.Consume(TouchControls.Tap.Special)
             : car.enabled && AiWantsToUse();
-        if(wants){
+        if(wants && !jammed){
             activeLeft = duration;
             CooldownLeft = cooldown;
             Begin();

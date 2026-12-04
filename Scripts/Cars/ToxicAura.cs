@@ -27,6 +27,7 @@ public class ToxicAura : MonoBehaviour
         // При гибели CarHealth.Die удаляет все частицы машины, в том числе облако.
         if(health != null && health.isDead) return;
         if(cloud == null) return;
+        if(JammerAura.IsJammed(this)) return;   // в поле помех глушилки облако не заражает
 
         checkTimer -= Time.deltaTime;
         if(checkTimer > 0f) return;
