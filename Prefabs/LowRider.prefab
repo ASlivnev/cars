@@ -319,6 +319,10 @@ MonoBehaviour:
   useSounds: 1
   carEngineSound: {fileID: 1620927532198705186}
   tireScreechSound: {fileID: 560311625144689819}
+  tireScreechSoundPitchRandomness: 0.1
+  tireScreechSoundFullSpeed: 60
+  tireScreechSoundMinVolumeFactor: 0.5
+  tireScreechSoundMinPitch: 0.85
   useTouchControls: 0
   throttleButton: {fileID: 0}
   reverseButton: {fileID: 0}
@@ -349,6 +353,7 @@ MonoBehaviour:
   obstacleLayer:
     serializedVersion: 2
     m_Bits: 64
+  dealsRamDamage: 1
   deathEffect: {fileID: 1121192042590650, guid: e1b08032bec16ba4eb1ae23cbd572664, type: 3}
   deathDarkenFactor: 0.15
   wheelBlastForce: 0.5
@@ -358,6 +363,11 @@ MonoBehaviour:
   explosionSound: {fileID: 392123756202343377}
   collisionSound: {fileID: 606780249095727980}
   collisionSoundCooldown: 0.3
+  collisionSoundPitchRandomness: 0.15
+  collisionSoundFullImpactSpeed: 80
+  collisionSoundMinVolume: 0.4
+  collisionSoundMinPitch: 0.8
+  invulnerableUntil: 0
 --- !u!114 &5818925940957924495
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -410,7 +420,7 @@ MonoBehaviour:
   boostDuration: 0.5
   nitroEffect: {fileID: 4749342898230494682}
   nitroSound: {fileID: 959606804633523507}
-  maxUses: 2
+  maxUses: 1
 --- !u!114 &5004334079889704560
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -426,7 +436,7 @@ MonoBehaviour:
   fireKey: 119
   leftGunPoint: {fileID: 8135001229427782941}
   rightGunPoint: {fileID: 3826053595489367992}
-  maxAmmo: 100
+  maxAmmo: 30
   shotsPerSecond: 8
   bulletRange: 60
   bulletSpeed: 120
@@ -451,7 +461,7 @@ MonoBehaviour:
   minePrefab: {fileID: 7897942027626389654, guid: c1da8aa5b56bd4318a6be8846352cd41, type: 3}
   explosionEffect: {fileID: 1121192042590650, guid: e1b08032bec16ba4eb1ae23cbd572664, type: 3}
   dropSound: {fileID: 7588378092308559638}
-  maxMines: 3
+  maxMines: 1
   obstacleLayerChance: 0.5
   minesLeft: 0
 --- !u!114 &8155593572613023752
@@ -478,6 +488,28 @@ MonoBehaviour:
   obstacleAvoidMask:
     serializedVersion: 2
     m_Bits: 4294967295
+  softObstacleNoticeChance: 0.5
+  useNavMesh: 1
+  pathRecalcInterval: 0.5
+  waypointReachDistance: 6
+  pickupSightRange: 45
+  pickupSightBlockers:
+    serializedVersion: 2
+    m_Bits: 64
+  healthNeedThreshold: 0.7
+  lowAmmoThreshold: 15
+  pickupDecisionInterval: 0.5
+  pickupChaseTimeout: 8
+  randomizePersonality: 1
+  aggression: 0.6
+  skill: 0.6
+  targetEvaluationInterval: 2.5
+  revengeMemory: 6
+  flankOffset: 7
+  evadeCheckRadius: 25
+  evadeDuration: 0.7
+  healthPickupMemoryRange: 150
+  wallBrakeDeceleration: 9
   sharpTurnAngle: 50
   minSpeedForHandbrakeTurn: 20
   reactionDelay: 0.15
@@ -528,7 +560,7 @@ MonoBehaviour:
   activateKey: 114
   jumpHeightInBodies: 4
   bodyHeight: 1
-  maxUses: 2
+  maxUses: 1
   jumpSound: {fileID: 4666097943432456826}
 --- !u!114 &1570836716014493957
 MonoBehaviour:
@@ -544,9 +576,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CarRole
   isPlayer: 0
   speedTextObjectName: Speed Text
-  enableNitro: 0
+  enableNitro: 1
   enableMachineGuns: 1
-  enableMines: 0
+  enableMines: 1
   enableJumpBooster: 1
   hideWhenMachineGunsDisabled:
   - {fileID: 92730640155329106}

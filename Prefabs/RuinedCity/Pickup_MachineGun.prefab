@@ -289,7 +289,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ArenaPickup
   type: 2
-  amount: 100
+  amount: 30
   maxCharges: 3
   respawnTime: 20
   visual: {fileID: 8869131334605347819}

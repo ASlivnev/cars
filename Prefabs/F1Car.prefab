@@ -330,6 +330,7 @@ MonoBehaviour:
   obstacleLayer:
     serializedVersion: 2
     m_Bits: 64
+  dealsRamDamage: 1
   deathEffect: {fileID: 1121192042590650, guid: e1b08032bec16ba4eb1ae23cbd572664, type: 3}
   deathDarkenFactor: 0.15
   wheelBlastForce: 0.5
@@ -396,7 +397,7 @@ MonoBehaviour:
   boostDuration: 0.5
   nitroEffect: {fileID: 4749342898230494682}
   nitroSound: {fileID: 959606804633523507}
-  maxUses: 2
+  maxUses: 1
 --- !u!114 &5004334079889704560
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -412,7 +413,7 @@ MonoBehaviour:
   fireKey: 119
   leftGunPoint: {fileID: 8135001229427782941}
   rightGunPoint: {fileID: 3826053595489367992}
-  maxAmmo: 100
+  maxAmmo: 30
   shotsPerSecond: 8
   bulletRange: 60
   bulletSpeed: 120
@@ -437,7 +438,7 @@ MonoBehaviour:
   minePrefab: {fileID: 7897942027626389654, guid: c1da8aa5b56bd4318a6be8846352cd41, type: 3}
   explosionEffect: {fileID: 1121192042590650, guid: e1b08032bec16ba4eb1ae23cbd572664, type: 3}
   dropSound: {fileID: 7588378092308559638}
-  maxMines: 3
+  maxMines: 1
   obstacleLayerChance: 0.5
   minesLeft: 0
 --- !u!114 &8155593572613023752
@@ -535,9 +536,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CarRole
   isPlayer: 0
   speedTextObjectName: Speed Text
-  enableNitro: 0
+  enableNitro: 1
   enableMachineGuns: 1
-  enableMines: 0
+  enableMines: 1
   enableJumpBooster: 1
   hideWhenMachineGunsDisabled:
   - {fileID: 92730640155329106}
@@ -579,7 +580,7 @@ MonoBehaviour:
   activateKey: 114
   jumpHeightInBodies: 4
   bodyHeight: 1
-  maxUses: 2
+  maxUses: 1
   jumpSound: {fileID: 5343584152933801042}
 --- !u!1 &836862370356882510
 GameObject:

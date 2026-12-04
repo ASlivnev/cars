@@ -54,7 +54,7 @@ public class EnemyCarAI : MonoBehaviour
     [Range(0f, 1f)]
     public float healthNeedThreshold = 0.7f;
     [Tooltip("Если патронов меньше - бот считает, что они ему нужны")]
-    public int lowAmmoThreshold = 40;
+    public int lowAmmoThreshold = 15;
     [Tooltip("Как часто (сек) бот пересматривает, за каким бонусом ехать")]
     public float pickupDecisionInterval = 0.5f;
     [Tooltip("Сколько секунд максимум бот гонится за одним бонусом, прежде чем бросить")]
@@ -227,6 +227,9 @@ public class EnemyCarAI : MonoBehaviour
     float pickupDecisionTimer;
 
     CarHealth lastAttacker;
+    // Камикадзе (KamikazeCar) взрывается от любого касания соперника - ему не нужны фланг,
+    // уклонение, отступление и аптечки: только кратчайший путь в цель.
+    bool isKamikaze;
     int stuckCount;
     int ramBackoffCount;
     float closeStallTimer;
@@ -277,6 +280,7 @@ public class EnemyCarAI : MonoBehaviour
         jumpBooster = GetComponent<CarJumpBooster>();
         myHealth = GetComponent<CarHealth>();
         if(myHealth != null) myHealth.Damaged += OnDamaged;
+        isKamikaze = GetComponent<KamikazeCar>() != null;
         ApplyPersonality();
         baseMaxSpeed = car.GetMaxSpeed();
         lastCheckPosition = transform.position;
@@ -291,6 +295,10 @@ public class EnemyCarAI : MonoBehaviour
 
     void Update()
     {
+        // Машина разбита (CarHealth.Die выключает контроллер и удаляет WheelCollider) или раунд
+        // окончен - управлять больше нечем.
+        if(car == null || !car.enabled || car.frontLeftCollider == null) return;
+
         if(reverseCooldownTimer > 0f){
             reverseCooldownTimer -= Time.deltaTime;
         }
@@ -545,7 +553,7 @@ public class EnemyCarAI : MonoBehaviour
     // сильнее и агрессивен - просто таранит.
     Vector3 AttackPoint()
     {
-        if(currentTarget == null) return perceivedTargetPoint;
+        if(currentTarget == null || isKamikaze) return perceivedTargetPoint;
 
         Vector3 toMe = transform.position - currentTarget.position;
         toMe.y = 0f;
@@ -571,7 +579,7 @@ public class EnemyCarAI : MonoBehaviour
     // самый агрессивный - только на 15%.
     bool IsRetreating()
     {
-        if(myHealth == null) return false;
+        if(myHealth == null || isKamikaze) return false;
         return myHealth.currentHealth / myHealth.maxHealth < Mathf.Lerp(0.4f, 0.15f, aggression);
     }
 
@@ -626,6 +634,7 @@ public class EnemyCarAI : MonoBehaviour
     // ним в лоб - короткий рывок вбок, прочь с линии удара. Опытные боты уворачиваются чаще.
     void UpdateEvasion()
     {
+        if(isKamikaze) return;
         if(evadeTimer > 0f){
             evadeTimer -= Time.deltaTime;
             return;
@@ -745,7 +754,7 @@ public class EnemyCarAI : MonoBehaviour
         switch(type){
             case ArenaPickup.PickupType.Health:
                 if(myHealth == null) myHealth = GetComponent<CarHealth>();
-                if(myHealth == null) return 0f;
+                if(myHealth == null || isKamikaze) return 0f;
                 float ratio = myHealth.currentHealth / myHealth.maxHealth;
                 return ratio < healthNeedThreshold ? (1f - ratio) * 2f : 0f;
             case ArenaPickup.PickupType.Nitro:

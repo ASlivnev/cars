@@ -22,6 +22,8 @@ public class CarHealth : MonoBehaviour
     public float damageCooldown = 0.5f;
     [Tooltip("Слой препятствий (стены, отбойники и т.д.) - столкновение с ним наносит урон машине так же, как удар другой машиной")]
     [SerializeField] LayerMask obstacleLayer;
+    [Tooltip("Наносит ли машина обычный урон тараном. Выключает KamikazeCar - его урон фиксированный, от подрыва")]
+    public bool dealsRamDamage = true;
 
     PrometeoCarController car;
     Rigidbody rb;
@@ -112,7 +114,7 @@ public class CarHealth : MonoBehaviour
 
         // Наш перед участвует — мы наносим урон противнику.
         // Чужой перед участвует — он нанесёт урон нам в своём событии OnCollisionEnter.
-        if(ourFrontInvolved){
+        if(ourFrontInvolved && dealsRamDamage){
             TryDealDamage(otherHealth);
         }
     }

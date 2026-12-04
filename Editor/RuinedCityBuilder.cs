@@ -92,6 +92,7 @@ public static class RuinedCityBuilder
         new Vector3(-60f, 120f, 180f),
         new Vector3(60f, -120f, 0f),
         new Vector3(120f, 60f, -90f),
+        new Vector3(-120f, 60f, 90f),
     };
 
     [MenuItem("Tools/Arena/Build Ruined City (Arena2)")]
@@ -393,7 +394,7 @@ public static class RuinedCityBuilder
     static readonly PickupDef[] PickupDefs = {
         new PickupDef{ type = ArenaPickup.PickupType.Health, model = "PickupHealth", amount = 0.4f, respawn = 30f, sound = "CarSpring" },
         new PickupDef{ type = ArenaPickup.PickupType.Nitro, model = "PickupNitro", amount = 1f, respawn = 25f, sound = "CarNitro" },
-        new PickupDef{ type = ArenaPickup.PickupType.MachineGun, model = "PickupMachineGun", amount = 100f, respawn = 20f, sound = "CarGunShoot" },
+        new PickupDef{ type = ArenaPickup.PickupType.MachineGun, model = "PickupMachineGun", amount = 30f, respawn = 20f, sound = "CarGunShoot" },
         new PickupDef{ type = ArenaPickup.PickupType.Mines, model = "PickupMines", amount = 2f, respawn = 25f, sound = "CarMineDrop" },
         new PickupDef{ type = ArenaPickup.PickupType.Jump, model = "PickupJump", amount = 1f, respawn = 25f, sound = "CarSpring" },
     };

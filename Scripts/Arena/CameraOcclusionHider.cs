@@ -39,12 +39,13 @@ public class CameraOcclusionHider : MonoBehaviour
     readonly Dictionary<Material, Material> fadeMaterials = new Dictionary<Material, Material>();
     readonly HashSet<Renderer> occludingNow = new HashSet<Renderer>();
     readonly List<Renderer> finished = new List<Renderer>();
-    MaterialPropertyBlock block;
+    // Инициализируется сразу, а не в Awake() - при входе в Play Mode без Domain Reload (включено
+    // в этом проекте) порядок Awake() относительно первого LateUpdate() не всегда гарантирован.
+    MaterialPropertyBlock block = new MaterialPropertyBlock();
 
     void Awake()
     {
         follow = GetComponent<CameraFollow>();
-        block = new MaterialPropertyBlock();
     }
 
     void LateUpdate()

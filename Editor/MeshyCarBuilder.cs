@@ -23,14 +23,19 @@ public static class MeshyCarBuilder
     {
         public string name;
         public string donor;
-        public float length;   // длина машины в метрах
-        public bool flip = true; // модели Meshy после импорта смотрят назад (-Z) - разворачиваем на 180
+        public float length;            // длина машины в метрах
+        public bool flip = true;        // модели Meshy после импорта смотрят назад (-Z) - разворачиваем на 180
+        public bool autoOrient = true;  // длинную сторону модели - вдоль Z (у самолёта размах крыльев больше длины - выключено)
+        public float colliderWidth;     // ширина коллайдера кузова, 0 - по габаритам (у самолёта - только фюзеляж)
+        public bool gunsOnWings;        // пулемёты под крыльями, а не на передних крыльях машины
+        public bool kamikaze;           // добавить KamikazeCar - уникальная механика самолёта
     }
 
     public static readonly CarDef[] Cars = {
         new CarDef{ name = "Interceptor", donor = "SportCar", length = 4.9f },
         new CarDef{ name = "Bukhanka", donor = "TruckCar", length = 4.4f },
         new CarDef{ name = "Zaporozhets", donor = "SmallCar", length = 3.7f },
+        new CarDef{ name = "Kamikaze", donor = "SportCar", length = 5.5f, autoOrient = false, colliderWidth = 1.6f, gunsOnWings = true, kamikaze = true },
     };
 
     [MenuItem("Tools/Arena/Build Meshy Cars")]
@@ -81,29 +86,46 @@ public static class MeshyCarBuilder
         Matrix4x4 node = sourceFilter.transform.localToWorldMatrix;
         Bounds rawBounds = TransformedBounds(rawVerts, node);
         Quaternion orient = Quaternion.identity;
-        if(rawBounds.size.x > rawBounds.size.z) orient = Quaternion.Euler(0f, 90f, 0f);
-        if(def.flip) orient = Quaternion.Euler(0f, 180f, 0f) * orient;
-        Matrix4x4 toCar = Matrix4x4.Rotate(orient) * node;
-
-        var verts = new Vector3[rawVerts.Length];
-        var normals = new Vector3[rawVerts.Length];
-        for(int i = 0; i < verts.Length; i++){
-            verts[i] = toCar.MultiplyPoint3x4(rawVerts[i]);
-            normals[i] = rawNormals.Length == verts.Length ? toCar.MultiplyVector(rawNormals[i]).normalized : Vector3.up;
+        if(def.kamikaze){
+            // Самолёт: размах крыльев больше длины, поэтому фюзеляж - более КОРОТКАЯ горизонтальная ось.
+            if(rawBounds.size.z > rawBounds.size.x) orient = Quaternion.Euler(0f, 90f, 0f);
+        }else if(def.autoOrient && rawBounds.size.x > rawBounds.size.z){
+            orient = Quaternion.Euler(0f, 90f, 0f);
         }
-        Bounds all = new Bounds(verts[0], Vector3.zero);
-        foreach(Vector3 v in verts) all.Encapsulate(v);
+        if(def.flip) orient = Quaternion.Euler(0f, 180f, 0f) * orient;
+
+        Vector3[] verts, normals;
+        Bounds all;
+        List<Island> islands;
+        Wheel propeller = null;
+        TransformModel(rawVerts, rawNormals, Matrix4x4.Rotate(orient) * node, out verts, out normals, out all);
+        islands = FindIslands(verts, tris);
+        if(def.kamikaze){
+            // Нос самолёта - там, где пропеллер. Не нашёлся спереди - разворачиваем модель.
+            propeller = FindPropeller(islands, all);
+            if(propeller == null){
+                orient = Quaternion.Euler(0f, 180f, 0f) * orient;
+                TransformModel(rawVerts, rawNormals, Matrix4x4.Rotate(orient) * node, out verts, out normals, out all);
+                islands = FindIslands(verts, tris);
+                propeller = FindPropeller(islands, all);
+            }
+        }
         float scale = def.length / all.size.z;
 
-        // --- колёса
-        List<Island> islands = FindIslands(verts, tris);
-        Wheel[] wheels = FindWheels(islands, all); // FL, FR, RL, RR или null
-        var wheelTriangles = new HashSet<int>();
-        if(wheels != null){
-            foreach(Wheel w in wheels) wheelTriangles.UnionWith(w.triangles);
-        }else{
-            Debug.LogWarning($"MeshyCarBuilder: у {def.name} не удалось выделить 4 колеса - колёса останутся частью кузова (не будут крутиться)");
+        // --- колёса: все четыре, или только передняя пара (шасси самолёта: два колеса спереди и
+        // маленькое хвостовое по центру - его заменяет невидимая задняя пара коллайдеров)
+        // У самолёта габаритная ширина - размах крыльев, колёса шасси ближе к центру в долях от неё.
+        Wheel[] wheels = FindWheels(islands, all, def.gunsOnWings ? 0.05f : 0.15f); // FL, FR, RL, RR, могут быть null
+        bool frontFound = wheels[0] != null && wheels[1] != null;
+        bool allFound = frontFound && wheels[2] != null && wheels[3] != null;
+        int realWheels = allFound ? 4 : frontFound ? 2 : 0;
+        var cutTriangles = new HashSet<int>();
+        for(int i = 0; i < realWheels; i++) cutTriangles.UnionWith(wheels[i].triangles);
+        if(realWheels < 4){
+            Debug.LogWarning($"MeshyCarBuilder: у {def.name} выделено колёс: {realWheels} из 4 - остальные коллайдеры колёс будут невидимыми");
         }
+
+        if(propeller != null) cutTriangles.UnionWith(propeller.triangles);
 
         // --- донор
         var car = (GameObject)PrefabUtility.InstantiatePrefab(donor);
@@ -117,27 +139,34 @@ public static class MeshyCarBuilder
         WheelCollider[] colliders = { controller.frontLeftCollider, controller.frontRightCollider, controller.rearLeftCollider, controller.rearRightCollider };
         GameObject[] oldWheelMeshes = { controller.frontLeftMesh, controller.frontRightMesh, controller.rearLeftMesh, controller.rearRightMesh };
 
-        // Где колёса стоят у донора (центр колеса в покое, в осях машины).
-        Vector3 donorWheelMean = Vector3.zero;
-        foreach(WheelCollider wc in colliders) donorWheelMean += RestWheelCenter(wc, car.transform);
-        donorWheelMean /= 4f;
+        // Центры колёс донора в покое, в осях машины.
+        var donorCenters = new Vector3[4];
+        for(int i = 0; i < 4; i++) donorCenters[i] = RestWheelCenter(colliders[i], car.transform);
 
-        // Сдвиг кузова: центр колёс Meshy совпадает с центром колёс донора.
-        Vector3 meshWheelMean;
-        if(wheels != null){
-            meshWheelMean = Vector3.zero;
-            foreach(Wheel w in wheels) meshWheelMean += w.bounds.center * scale;
-            meshWheelMean /= 4f;
+        // Сдвиг кузова: центр найденных колёс Meshy совпадает с центром тех же колёс донора. Если
+        // колёс нет совсем - низ модели ставится на уровень низа колёс донора.
+        Vector3 offset;
+        if(realWheels > 0){
+            Vector3 meshMean = Vector3.zero, donorMean = Vector3.zero;
+            for(int i = 0; i < realWheels; i++){
+                meshMean += wheels[i].bounds.center * scale;
+                donorMean += donorCenters[i];
+            }
+            offset = (donorMean - meshMean) / realWheels;
+            if(realWheels == 2){
+                // По Z ставим середину машины, а не передние колёса на место передних колёс донора.
+                offset.z = -all.center.z * scale;
+            }
         }else{
-            meshWheelMean = new Vector3(all.center.x, all.min.y + all.size.y * 0.18f, all.center.z) * scale;
+            float donorBottom = (donorCenters[0].y + donorCenters[1].y + donorCenters[2].y + donorCenters[3].y) / 4f - colliders[0].radius;
+            offset = new Vector3(0f, donorBottom - all.min.y * scale, -all.center.z * scale);
         }
-        Vector3 offset = donorWheelMean - meshWheelMean;
         offset.x = -all.center.x * scale;
 
         RemoveDonorBody(car, controller, oldWheelMeshes);
 
         // --- кузов
-        Mesh bodyMesh = BuildMesh(def.name + "_Body", verts, normals, uvs, tris, t => !wheelTriangles.Contains(t), Vector3.zero, scale);
+        Mesh bodyMesh = BuildMesh(def.name + "_Body", verts, normals, uvs, tris, t => !cutTriangles.Contains(t), Vector3.zero, scale);
         var body = new GameObject("CarBody");
         body.layer = car.layer;
         body.transform.SetParent(car.transform, false);
@@ -146,55 +175,99 @@ public static class MeshyCarBuilder
         body.AddComponent<MeshRenderer>().sharedMaterial = material;
         // Коробка по габаритам кузова: выпуклая оболочка детального меша не укладывается в лимит
         // PhysX (256 граней) и получается обрезанной. Чуть уже кузова - чтобы зеркала и бамперы
-        // не цеплялись за углы зданий.
+        // не цеплялись за углы зданий. У самолёта - только по фюзеляжу, крылья проходят насквозь.
         BoxCollider bodyCollider = body.AddComponent<BoxCollider>();
-        bodyCollider.center = bodyMesh.bounds.center;
-        bodyCollider.size = Vector3.Scale(bodyMesh.bounds.size, new Vector3(0.94f, 1f, 0.98f));
+        Bounds mb = bodyMesh.bounds;
+        // Низ коллайдера - не ниже осей колёс: на земле машину держат только WheelCollider. Иначе у
+        // моделей с колёсами, слитыми с кузовом (шасси самолёта), коробка лежала бы на асфальте и
+        // тормозила трением - машина не могла сдвинуться с места.
+        float wheelAxleLocal = (donorCenters[0].y + donorCenters[1].y + donorCenters[2].y + donorCenters[3].y) / 4f - offset.y;
+        if(realWheels > 0) wheelAxleLocal = wheels[0].bounds.center.y * scale;
+        float bottom = Mathf.Max(mb.min.y, wheelAxleLocal);
+        Vector3 colliderSize = new Vector3(mb.size.x * 0.94f, mb.max.y - bottom, mb.size.z * 0.98f);
+        if(def.colliderWidth > 0f) colliderSize.x = def.colliderWidth;
+        bodyCollider.center = new Vector3(def.colliderWidth > 0f ? 0f : mb.center.x, (bottom + mb.max.y) * 0.5f, mb.center.z);
+        bodyCollider.size = colliderSize;
 
         CarDeformation deformation = car.GetComponent<CarDeformation>();
         if(deformation != null) deformation.bodyMeshFilter = body.GetComponent<MeshFilter>();
 
-        // --- колёса: свои меши, WheelCollider в их центрах
-        if(wheels != null){
-            string[] names = { "FrontLeftWheel", "FrontRightWheel", "RearLeftWheel", "RearRightWheel" };
-            var newWheels = new GameObject[4];
-            for(int i = 0; i < 4; i++){
+        // --- колёса: найденные - свои меши с WheelCollider в их центрах, недостающие - невидимые
+        string[] names = { "FrontLeftWheel", "FrontRightWheel", "RearLeftWheel", "RearRightWheel" };
+        var newWheels = new GameObject[4];
+        float frontRadius = 0.35f;
+        for(int i = 0; i < 4; i++){
+            var wheelGo = new GameObject(names[i]);
+            wheelGo.layer = car.layer;
+            wheelGo.transform.SetParent(car.transform, false);
+            newWheels[i] = wheelGo;
+
+            if(i < realWheels){
                 Wheel w = wheels[i];
                 Vector3 center = w.bounds.center;
                 Mesh wheelMesh = BuildMesh(def.name + "_" + names[i], verts, normals, uvs, tris, t => w.triangles.Contains(t), center, scale);
-                var wheelGo = new GameObject(names[i]);
-                wheelGo.layer = car.layer;
-                wheelGo.transform.SetParent(car.transform, false);
                 Vector3 carCenter = center * scale + offset;
                 wheelGo.transform.localPosition = carCenter;
                 wheelGo.AddComponent<MeshFilter>().sharedMesh = wheelMesh;
                 wheelGo.AddComponent<MeshRenderer>().sharedMaterial = material;
-                newWheels[i] = wheelGo;
-
                 float radius = Mathf.Max(w.bounds.size.y, w.bounds.size.z) * 0.5f * scale;
+                if(i == 0) frontRadius = radius;
                 PlaceWheelCollider(colliders[i], carCenter, radius, car.transform);
-            }
-            controller.frontLeftMesh = newWheels[0];
-            controller.frontRightMesh = newWheels[1];
-            controller.rearLeftMesh = newWheels[2];
-            controller.rearRightMesh = newWheels[3];
-
-            MoveRearEffects(controller, newWheels, colliders);
-        }else{
-            foreach(GameObject oldWheel in oldWheelMeshes){
-                foreach(Renderer r in oldWheel.GetComponentsInChildren<Renderer>()) r.enabled = false;
+            }else if(realWheels == 2){
+                // Задняя пара под хвостом самолёта, на высоте передних колёс - машина едет ровно.
+                Vector3 front = newWheels[i - 2].transform.localPosition;
+                float tailZ = (all.min.z + all.size.z * 0.15f) * scale + offset.z;
+                Vector3 carCenter = new Vector3(Mathf.Sign(front.x) * 0.6f, front.y, tailZ);
+                wheelGo.transform.localPosition = carCenter;
+                PlaceWheelCollider(colliders[i], carCenter, frontRadius, car.transform);
+            }else{
+                wheelGo.transform.position = colliders[i].transform.position;
             }
         }
+        controller.frontLeftMesh = newWheels[0];
+        controller.frontRightMesh = newWheels[1];
+        controller.rearLeftMesh = newWheels[2];
+        controller.rearRightMesh = newWheels[3];
+        MoveRearEffects(controller, newWheels, colliders);
 
-        FitGunsAndMines(car, bodyMesh, offset);
+        // --- пропеллер: отдельный меш, крутится PropellerSpin
+        if(propeller != null){
+            Vector3 center = propeller.bounds.center;
+            Mesh propMesh = BuildMesh(def.name + "_Propeller", verts, normals, uvs, tris, t => propeller.triangles.Contains(t), center, scale);
+            var prop = new GameObject("Propeller");
+            prop.layer = car.layer;
+            prop.transform.SetParent(body.transform, false);
+            prop.transform.localPosition = center * scale;
+            prop.AddComponent<MeshFilter>().sharedMesh = propMesh;
+            prop.AddComponent<MeshRenderer>().sharedMaterial = material;
+            prop.AddComponent<PropellerSpin>();
+        }
+
+        FitGunsAndMines(car, bodyMesh, offset, def.gunsOnWings);
+
+        if(def.kamikaze && car.GetComponent<KamikazeCar>() == null){
+            car.AddComponent<KamikazeCar>();
+        }
 
         GameObject prefab = PrefabUtility.SaveAsPrefabAsset(car, PrefabPath(def));
         Object.DestroyImmediate(car);
-        Debug.Log($"MeshyCarBuilder: {def.name} собран (донор {def.donor}, колёса {(wheels != null ? "выделены" : "не выделены")})");
+        Debug.Log($"MeshyCarBuilder: {def.name} собран (донор {def.donor}, колёс выделено {realWheels}{(def.kamikaze ? ", пропеллер " + (propeller != null ? "выделен" : "не найден") : "")})");
         return prefab;
     }
 
     // ------------------------------------------------------------------ анализ меша
+
+    static void TransformModel(Vector3[] rawVerts, Vector3[] rawNormals, Matrix4x4 toCar, out Vector3[] verts, out Vector3[] normals, out Bounds all)
+    {
+        verts = new Vector3[rawVerts.Length];
+        normals = new Vector3[rawVerts.Length];
+        for(int i = 0; i < verts.Length; i++){
+            verts[i] = toCar.MultiplyPoint3x4(rawVerts[i]);
+            normals[i] = rawNormals.Length == verts.Length ? toCar.MultiplyVector(rawNormals[i]).normalized : Vector3.up;
+        }
+        all = new Bounds(verts[0], Vector3.zero);
+        foreach(Vector3 v in verts) all.Encapsulate(v);
+    }
 
     static Bounds TransformedBounds(Vector3[] verts, Matrix4x4 m)
     {
@@ -242,7 +315,7 @@ public static class MeshyCarBuilder
     // Колесо - части у самого низа модели, сбоку от центра, примерно круглые в профиле (высота
     // близка к длине по Z). В каждом из четырёх углов берётся самая крупная такая часть, и к ней
     // добавляются все мелкие части внутри её габаритов (диск, колпак, ступица).
-    static Wheel[] FindWheels(List<Island> islands, Bounds all)
+    static Wheel[] FindWheels(List<Island> islands, Bounds all, float sideFraction)
     {
         float h = all.size.y, w = all.size.x;
         var candidates = new List<Island>();
@@ -251,7 +324,7 @@ public static class MeshyCarBuilder
             bool low = b.min.y < all.min.y + h * 0.12f;
             bool sized = b.size.y > h * 0.15f && b.size.y < h * 0.65f;
             bool round = b.size.z > b.size.y * 0.6f && b.size.z < b.size.y * 1.6f;
-            bool side = Mathf.Abs(b.center.x - all.center.x) > w * 0.15f;
+            bool side = Mathf.Abs(b.center.x - all.center.x) > w * sideFraction;
             bool notWholeLength = b.size.z < all.size.z * 0.4f;
             if(low && sized && round && side && notWholeLength) candidates.Add(island);
         }
@@ -266,20 +339,41 @@ public static class MeshyCarBuilder
                 if(cFront != front || cLeft != left) continue;
                 if(best == null || c.bounds.size.y > best.bounds.size.y) best = c;
             }
-            if(best == null) return null;
-
-            var wheel = new Wheel{ bounds = best.bounds };
-            Bounds region = best.bounds;
-            region.Expand(new Vector3(0.02f, 0.02f, 0.02f) * h);
-            foreach(Island island in islands){
-                if(island == best || (region.Contains(island.bounds.min) && region.Contains(island.bounds.max))){
-                    wheel.triangles.UnionWith(island.triangles);
-                    wheel.bounds.Encapsulate(island.bounds);
-                }
-            }
-            wheels[q] = wheel;
+            if(best != null) wheels[q] = GrowPart(best, islands, h);
         }
         return wheels;
+    }
+
+    // Деталь целиком: найденная часть плюс все мелкие части внутри её габаритов (диск, колпак,
+    // ступица у колеса; кок и лопасти у пропеллера).
+    static Wheel GrowPart(Island seed, List<Island> islands, float h)
+    {
+        var part = new Wheel{ bounds = seed.bounds };
+        Bounds region = seed.bounds;
+        region.Expand(new Vector3(0.02f, 0.02f, 0.02f) * h);
+        foreach(Island island in islands){
+            if(island == seed || (region.Contains(island.bounds.min) && region.Contains(island.bounds.max))){
+                part.triangles.UnionWith(island.triangles);
+                part.bounds.Encapsulate(island.bounds);
+            }
+        }
+        return part;
+    }
+
+    // Пропеллер - самые передние части по центру носа, плоские вдоль оси (тонкие по Z) и
+    // заметного диаметра.
+    static Wheel FindPropeller(List<Island> islands, Bounds all)
+    {
+        Island best = null;
+        foreach(Island island in islands){
+            Bounds b = island.bounds;
+            bool atNose = b.max.z > all.max.z - all.size.z * 0.06f;
+            bool centered = Mathf.Abs(b.center.x - all.center.x) < all.size.x * 0.05f;
+            bool flat = b.size.z < all.size.z * 0.08f;
+            bool wide = Mathf.Max(b.size.x, b.size.y) > all.size.y * 0.3f;
+            if(atNose && centered && flat && wide && (best == null || b.size.x > best.bounds.size.x)) best = island;
+        }
+        return best != null ? GrowPart(best, islands, all.size.y) : null;
     }
 
     static Mesh BuildMesh(string meshName, Vector3[] verts, Vector3[] normals, Vector2[] uvs, int[] tris, System.Func<int, bool> include, Vector3 pivot, float scale)
@@ -412,7 +506,7 @@ public static class MeshyCarBuilder
     // Стволы пулемётов (у доноров это бруски по бокам передней части) ставятся каждый на своё
     // крыло новой машины: по высоте и ширине кузова в передней трети, носом чуть позади бампера.
     // Мины - за задний бампер.
-    static void FitGunsAndMines(GameObject car, Mesh body, Vector3 offset)
+    static void FitGunsAndMines(GameObject car, Mesh body, Vector3 offset, bool onWings)
     {
         Bounds b = body.bounds;
         b.center += offset;
@@ -430,6 +524,11 @@ public static class MeshyCarBuilder
                 float side = gunLocal.x >= 0f ? 1f : -1f;
                 float gunHalfHeight = gunRenderer.bounds.extents.y;
                 float gunHalfLength = gunRenderer.bounds.extents.z;
+
+                if(onWings){
+                    PlaceUnderWing(car, gun, gunRenderer, vertices, offset, halfWidth, side);
+                    continue;
+                }
 
                 // Крыло - передняя часть кузова сбоку. Зона узкая (8-25% длины от бампера), а высота -
                 // 85-й процентиль вершин, а не максимум: иначе у машин с коротким капотом в зону
@@ -456,6 +555,32 @@ public static class MeshyCarBuilder
         if(mine != null){
             mine.position = car.transform.TransformPoint(new Vector3(0f, b.min.y + 0.3f, b.min.z - 0.6f));
         }
+    }
+
+    // Самолёт: ствол под крылом дальше стоек шасси, передним концом у передней кромки крыла. Стойки
+    // и колёса шасси (низко над землёй) в расчёт высоты крыла не берутся.
+    static void PlaceUnderWing(GameObject car, GameObject gun, Renderer gunRenderer, Vector3[] vertices, Vector3 offset, float halfWidth, float side)
+    {
+        float minY = float.MaxValue, maxY = float.MinValue;
+        foreach(Vector3 v in vertices){ minY = Mathf.Min(minY, v.y + offset.y); maxY = Mathf.Max(maxY, v.y + offset.y); }
+        float gearTop = minY + (maxY - minY) * 0.3f;
+
+        var heights = new List<float>();
+        float leadingEdge = float.MinValue;
+        foreach(Vector3 v in vertices){
+            Vector3 p = v + offset;
+            float x = p.x * side;
+            if(x < halfWidth * 0.4f || x > halfWidth * 0.6f || p.y < gearTop) continue;
+            heights.Add(p.y);
+            leadingEdge = Mathf.Max(leadingEdge, p.z);
+        }
+        if(heights.Count == 0) return;
+        heights.Sort();
+        float underside = heights[(int)((heights.Count - 1) * 0.1f)];
+
+        Vector3 gunLocal = car.transform.InverseTransformPoint(gunRenderer.bounds.center);
+        Vector3 target = new Vector3(side * halfWidth * 0.5f, underside - gunRenderer.bounds.extents.y, leadingEdge - gunRenderer.bounds.extents.z * 0.6f);
+        gun.transform.position += car.transform.TransformVector(target - gunLocal);
     }
 
     static Transform FindChild(Transform root, string childName)
