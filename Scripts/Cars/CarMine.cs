@@ -10,6 +10,8 @@ public class CarMine : MonoBehaviour
     public float armDelay = 1f;
 
     [HideInInspector] public float damagePercent;
+    // >0 - фиксированный урон вместо доли прочности (гроб катафалка).
+    [HideInInspector] public float flatDamage;
     [HideInInspector] public GameObject explosionEffectPrefab;
     // Кто поставил мину - ему засчитывается фраг, если мина добьёт соперника.
     [HideInInspector] public CarHealth owner;
@@ -40,7 +42,7 @@ public class CarMine : MonoBehaviour
         CarHealth health = other.GetComponentInParent<CarHealth>();
         if(health == null || health.isDead) return;
 
-        health.TakeDamage(health.maxHealth * damagePercent, owner != health ? owner : null);
+        health.TakeDamage(flatDamage > 0f ? flatDamage : health.maxHealth * damagePercent, owner != health ? owner : null);
         Explode();
     }
 

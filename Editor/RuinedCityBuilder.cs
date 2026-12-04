@@ -111,6 +111,7 @@ public static class RuinedCityBuilder
         MeshyCarBuilder.BuildAll();
         MachineGunBuilder.ApplyToAllCars();
         MineModelBuilder.Apply();
+        CoffinBuilder.Build();
 
         var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
         CleanupScene();

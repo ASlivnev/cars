@@ -17,6 +17,18 @@ public class DamagePopup : MonoBehaviour
     TextMesh label;
     MeshRenderer meshRenderer;
 
+    // Лечение - зелёное "+N" (вампиризм скорой).
+    public static void ShowHeal(Vector3 worldPosition, float amount)
+    {
+        int rounded = Mathf.RoundToInt(amount);
+        if(rounded <= 0) return;
+        GameObject go = new GameObject("HealPopup");
+        DamagePopup popup = go.AddComponent<DamagePopup>();
+        popup.color = new Color(0.35f, 1f, 0.4f);
+        popup.Init(worldPosition, rounded);
+        popup.label.text = "+" + rounded;
+    }
+
     public static void Show(Vector3 worldPosition, float damageAmount)
     {
         int rounded = Mathf.RoundToInt(damageAmount);

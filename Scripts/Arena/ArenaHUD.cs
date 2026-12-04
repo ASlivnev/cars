@@ -421,7 +421,10 @@ public class ArenaHUD : MonoBehaviour
         selectionSpecial.text = car.GetComponent<KamikazeCar>() != null ? "ОСОБАЯ МАШИНА: ТАРАН-ПОДРЫВ — 50% ПРОЧНОСТИ ЦЕЛИ, САМ ГИБНЕТ"
             : car.GetComponent<SpikedRear>() != null ? "ОСОБАЯ МАШИНА: КОЛЮЧАЯ КОРМА — КТО ТАРАНИТ СЗАДИ, САМ ПОЛУЧАЕТ УРОН"
             : UnlimitedJumps(car) ? "СУПЕРСПОСОБНОСТЬ: БЕСКОНЕЧНЫЕ ПРЫЖКИ"
+            : car.name == "CadillacCar" ? "КАТАФАЛК: ВМЕСТО МИН — ГРОБЫ, " + Mathf.RoundToInt(CarBalance.CoffinDamage) + " УРОНА"
+            : car.name == "LadaCar" ? "ОСОБЕННОСТЬ: +" + CarBalance.LadaExtraAmmo + " ПАТРОНОВ К ПУЛЕМЁТУ"
             : ability != null ? "СПОСОБНОСТЬ [" + (touchMode ? "СПЕЦ" : KeyName(ability.activateKey)) + "]: " + ability.Description
+                + (car.name == "Magnetron" ? " · БЕЗ МИН" : "")
             : "";
 
         CarHealth health = car.GetComponent<CarHealth>();
@@ -828,7 +831,7 @@ public class ArenaHUD : MonoBehaviour
 
         nitroSlot = WeaponSlotUI(bar, 0, "НИТРО", KeyName(playerNitro != null ? playerNitro.activateKey : KeyCode.Q), ArenaPickup.ColorOf(ArenaPickup.PickupType.Nitro));
         gunsSlot = WeaponSlotUI(bar, 1, "ПУЛЕМЁТ", KeyName(playerGuns != null ? playerGuns.fireKey : KeyCode.LeftControl), ArenaPickup.ColorOf(ArenaPickup.PickupType.MachineGun));
-        minesSlot = WeaponSlotUI(bar, 2, "МИНЫ", KeyName(playerMines != null ? playerMines.dropKey : KeyCode.F), ArenaPickup.ColorOf(ArenaPickup.PickupType.Mines));
+        minesSlot = WeaponSlotUI(bar, 2, playerMines != null && playerMines.flatDamage > 0f ? "ГРОБЫ" : "МИНЫ", KeyName(playerMines != null ? playerMines.dropKey : KeyCode.F), ArenaPickup.ColorOf(ArenaPickup.PickupType.Mines));
         jumpSlot = WeaponSlotUI(bar, 3, "ПРЫЖОК", KeyName(playerJump != null ? playerJump.activateKey : KeyCode.R), ArenaPickup.ColorOf(ArenaPickup.PickupType.Jump));
 
         // Особая способность машины (магнит, лёд...) - пятый слот; без неё бар из четырёх.

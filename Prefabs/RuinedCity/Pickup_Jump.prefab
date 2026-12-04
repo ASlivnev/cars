@@ -296,7 +296,7 @@ MonoBehaviour:
   spinSpeed: 90
   bobHeight: 0.3
   bobSpeed: 2
-  pickupSound: {fileID: 8300000, guid: 6ddd2c907c3a420e8d63af29be5a5b2b, type: 3}
+  pickupSound: {fileID: 8300000, guid: eae863e3da4a3409292e665f0d28012f, type: 3}
 --- !u!1001 &2305339931730712697
 PrefabInstance:
   m_ObjectHideFlags: 0

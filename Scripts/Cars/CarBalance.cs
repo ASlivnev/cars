@@ -34,6 +34,7 @@ public static class CarBalance
         new Stats("CadillacCar",   125, 140, 17),  // тяжёлый лимузин
         new Stats("Frosty",        115, 125, 18),  // + ледяная дорожка
         new Stats("Bukhanka",      140, 120, 16),
+        new Stats("Vampulance",    120, 140, 19),  // + сирена и вампиризм
         new Stats("Rampage",       150, 130, 16),  // + колючая корма
         new Stats("TruckCar",      190, 115, 13),  // грузовик-танк
         new Stats("Magnetron",     210, 105, 12),  // самый живучий и самый медленный, + магнит
@@ -41,6 +42,10 @@ public static class CarBalance
 
     // Машины с бесконечными прыжками.
     static readonly string[] UnlimitedJumps = { "LowRider" };
+
+    public const int StartAmmo = 30;
+    public const int LadaExtraAmmo = 15;     // у "Жигулей" патронов чуть больше, чем у всех
+    public const float CoffinDamage = 65f;   // гроб катафалка - фиксированный урон
 
     public static void Apply(PrometeoCarController car)
     {
@@ -61,5 +66,23 @@ public static class CarBalance
 
         CarJumpBooster jump = car.GetComponent<CarJumpBooster>();
         if(jump != null && System.Array.IndexOf(UnlimitedJumps, car.name) >= 0) jump.unlimited = true;
+
+        // Патроны выдаются в CarMachineGuns.Awake (ammoLeft = maxAmmo) - баланс применяется раньше.
+        CarMachineGuns guns = car.GetComponent<CarMachineGuns>();
+        if(guns != null && car.name == "LadaCar") guns.maxAmmo = StartAmmo + LadaExtraAmmo;
+
+        CarMineDropper mines = car.GetComponent<CarMineDropper>();
+        if(mines != null && car.name == "Magnetron"){
+            // Мин нет совсем: CarRole.Awake (идёт после) выключит минёр, бонус его не включит.
+            mines.forbidden = true;
+            mines.minesLeft = 0;
+            CarRole role = car.GetComponent<CarRole>();
+            if(role != null) role.enableMines = false;
+        }
+        if(mines != null && car.name == "CadillacCar"){
+            // Катафалк вместо мин сбрасывает гробы.
+            mines.SetMinePrefab(Resources.Load<GameObject>("Weapons/Coffin"));
+            mines.flatDamage = CoffinDamage;
+        }
     }
 }

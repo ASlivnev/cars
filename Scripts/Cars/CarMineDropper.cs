@@ -14,6 +14,10 @@ public class CarMineDropper : MonoBehaviour
     [Tooltip("Доля (0-1) от maxHealth цели, которую наносит взрыв мины")]
     [Range(0f, 1f)]
     public float damagePercent = 0.5f;
+    [Tooltip(">0 - фиксированный урон вместо damagePercent (гробы катафалка, см. CarBalance)")]
+    public float flatDamage = 0f;
+    [Tooltip("Мины этой машине не положены (CarBalance): бонус \"мины\" их не включает")]
+    public bool forbidden = false;
 
     [Tooltip("Префаб мины (визуальная модель). Если не назначен, используется простой цилиндр-заглушка")]
     [SerializeField] GameObject minePrefab;
@@ -52,10 +56,17 @@ public class CarMineDropper : MonoBehaviour
         }
     }
 
+    // Своя "мина" вместо стандартной (гроб катафалка, см. CarBalance).
+    public void SetMinePrefab(GameObject prefab)
+    {
+        if(prefab != null) minePrefab = prefab;
+    }
+
     // Пополнение мин (бонус на карте), не больше max. Выключенные через CarRole мины бонус
     // включает. false - уже полный запас, бонус не нужен.
     public bool AddMines(int amount, int max)
     {
+        if(forbidden) return false;
         int current = enabled ? minesLeft : 0;
         if(current >= max) return false;
         minesLeft = Mathf.Min(current + amount, max);
@@ -89,6 +100,7 @@ public class CarMineDropper : MonoBehaviour
         if(mine == null) mine = mineObj.AddComponent<CarMine>();
 
         mine.damagePercent = damagePercent;
+        mine.flatDamage = flatDamage;
         mine.explosionEffectPrefab = explosionEffect;
         mine.owner = GetComponent<CarHealth>();
 

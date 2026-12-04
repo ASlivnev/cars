@@ -207,6 +207,8 @@ public class EnemyCarAI : MonoBehaviour
     float clumpTimer;
     bool wasInClump;
     bool isRetreatingFromClump;
+    float panicUntil;
+    Vector3 panicSource;
     Vector3 retreatDirection;
     Vector3 retreatStartPosition;
     float retreatManeuverTimer;
@@ -408,7 +410,8 @@ public class EnemyCarAI : MonoBehaviour
         // уехать к аптечке или от преследователя > атаковать (по возможности во фланг).
         ArenaPickup pickup = FindPickupToGrab();
         Vector3 goal;
-        if(pickup != null) goal = pickup.transform.position;
+        if(Time.time < panicUntil) goal = PanicGoal();
+        else if(pickup != null) goal = pickup.transform.position;
         else if(IsRetreating()) goal = RetreatGoal();
         else goal = AttackPoint();
 
@@ -571,6 +574,24 @@ public class EnemyCarAI : MonoBehaviour
 
         float side = Vector3.Dot(currentTarget.right, toMe) >= 0f ? 1f : -1f;
         return currentTarget.position + currentTarget.right * side * flankOffset + currentTarget.forward * 3f;
+    }
+
+    // ------------------------------------------------------------------ паника
+
+    // Сирена скорой (SirenAbility): несколько секунд бот не атакует, а уезжает прочь от источника.
+    public void Panic(Vector3 source, float seconds)
+    {
+        if(isKamikaze) return;
+        panicSource = source;
+        panicUntil = Mathf.Max(panicUntil, Time.time + seconds);
+    }
+
+    Vector3 PanicGoal()
+    {
+        Vector3 away = transform.position - panicSource;
+        away.y = 0f;
+        if(away.sqrMagnitude < 0.01f) away = transform.forward;
+        return transform.position + away.normalized * 35f;
     }
 
     // ------------------------------------------------------------------ отступление

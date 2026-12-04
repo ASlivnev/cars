@@ -220,6 +220,8 @@ public class CarHealth : MonoBehaviour
 
     // (атакующий или null, урон) - EnemyCarAI по нему узнаёт, кто его бьёт, и может ответить.
     public event System.Action<CarHealth, float> Damaged;
+    // (жертва, атакующий или null, урон) - для всех машин сразу: вампиризм скорой (VampireDrain).
+    public static event System.Action<CarHealth, CarHealth, float> AnyDamaged;
 
     public void TakeDamage(float amount, CarHealth attacker = null)
     {
@@ -229,6 +231,7 @@ public class CarHealth : MonoBehaviour
 
         currentHealth -= amount;
         Damaged?.Invoke(attacker, amount);
+        AnyDamaged?.Invoke(this, attacker, amount);
         DamagePopup.Show(transform.position + Vector3.up * 2.2f, amount);
         if(currentHealth <= 0f){
             currentHealth = 0f;
