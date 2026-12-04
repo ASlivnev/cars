@@ -19,7 +19,7 @@ public class ToxicAura : MonoBehaviour
     void Awake()
     {
         health = GetComponent<CarHealth>();
-        cloud = CreateCloud(transform, CloudMaterial(GetComponent<PrometeoCarController>()), radius * 0.45f, 18f);
+        cloud = CreateCloud(transform, CloudMaterial(), radius * 0.45f, 28f);
     }
 
     void Update()
@@ -44,14 +44,11 @@ public class ToxicAura : MonoBehaviour
         }
     }
 
-    // Материал дыма - у шин машины уже есть дымовые частицы с подходящим (прозрачным) материалом.
+    // Мягкое прозрачное "облачко" (ToxicCloudBuilder, Resources/Effects/ToxicCloud).
     static Material cloudMaterial;
-    static Material CloudMaterial(PrometeoCarController car)
+    public static Material CloudMaterial()
     {
-        if(cloudMaterial != null) return cloudMaterial;
-        ParticleSystem smoke = car != null ? car.RLWParticleSystem : null;
-        var r = smoke != null ? smoke.GetComponent<ParticleSystemRenderer>() : null;
-        cloudMaterial = r != null ? r.sharedMaterial : null;
+        if(cloudMaterial == null) cloudMaterial = Resources.Load<Material>("Effects/ToxicCloud");
         return cloudMaterial;
     }
 
@@ -66,7 +63,8 @@ public class ToxicAura : MonoBehaviour
         main.loop = true;
         main.startLifetime = new ParticleSystem.MinMaxCurve(1.6f, 2.6f);
         main.startSpeed = new ParticleSystem.MinMaxCurve(0.2f, 0.7f);
-        main.startSize = new ParticleSystem.MinMaxCurve(1.2f, 2.4f);
+        main.startSize = new ParticleSystem.MinMaxCurve(1.8f, 3.4f);
+        main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);   // клубы не одинаковые
         main.startColor = new ParticleSystem.MinMaxGradient(ToxicColor, new Color(0.25f, 0.7f, 0.1f, 0.35f));
         main.gravityModifier = -0.03f;
         main.simulationSpace = ParticleSystemSimulationSpace.World;
@@ -101,8 +99,7 @@ public class Infection : MonoBehaviour
     void Awake()
     {
         health = GetComponent<CarHealth>();
-        var r = GetComponentInChildren<ParticleSystemRenderer>();
-        puff = ToxicAura.CreateCloud(transform, r != null ? r.sharedMaterial : null, 0.6f, 10f);
+        puff = ToxicAura.CreateCloud(transform, ToxicAura.CloudMaterial(), 0.6f, 10f);
         puff.transform.localPosition = Vector3.up * 1.4f;
     }
 

@@ -112,6 +112,7 @@ public static class RuinedCityBuilder
         MachineGunBuilder.ApplyToAllCars();
         MineModelBuilder.Apply();
         CoffinBuilder.Build();
+        ToxicCloudBuilder.Build();
 
         var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
         CleanupScene();
