@@ -113,8 +113,7 @@ public class Infection : MonoBehaviour
     void Update()
     {
         if(health == null || health.isDead || source == null){
-            Destroy(puff.gameObject);
-            Destroy(this);
+            Finish();
             return;
         }
         timeLeft -= Time.deltaTime;
@@ -123,9 +122,20 @@ public class Infection : MonoBehaviour
             tickTimer = source.tickInterval;
             health.TakeDamage(source.damagePerTick, source.GetComponent<CarHealth>());
         }
-        if(timeLeft <= 0f){
-            Destroy(puff.gameObject);
-            Destroy(this);
-        }
+        if(timeLeft <= 0f) Finish();
+    }
+
+    // Облачко могло исчезнуть раньше компонента (машину уничтожили или пересоздали) - проверяем.
+    void Finish()
+    {
+        if(puff != null) Destroy(puff.gameObject);
+        puff = null;
+        enabled = false;
+        Destroy(this);
+    }
+
+    void OnDestroy()
+    {
+        if(puff != null) Destroy(puff.gameObject);
     }
 }

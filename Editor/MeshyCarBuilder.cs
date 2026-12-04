@@ -31,6 +31,7 @@ public static class MeshyCarBuilder
         public bool kamikaze;           // добавить KamikazeCar - уникальная механика самолёта
         public System.Type ability;     // особая способность (CarAbility): магнит, лёд...
         public bool toxic;              // ядовитое облако (ToxicAura): соседи заражаются
+        public bool keepGunPlacement;   // пулемёты расставлены вручную в префабе - пересборка их не двигает
         public bool vampire;            // вампиризм (VampireDrain): часть нанесённого урона лечит
         public bool spikedRear;         // колючая корма (SpikedRear): таранящий сзади сам получает урон
     }
@@ -49,7 +50,7 @@ public static class MeshyCarBuilder
         new CarDef{ name = "CadillacCar", donor = "Donors/CadillacCarDonor", length = 5.0f },
         new CarDef{ name = "TruckCar", donor = TruckDonor, length = 5.4f },
         new CarDef{ name = "LowRider", donor = "Donors/LowRiderDonor", length = 5.6f },
-        new CarDef{ name = "F1Car", donor = "Donors/F1CarDonor", length = 5.0f },
+        new CarDef{ name = "F1Car", donor = "Donors/F1CarDonor", length = 5.0f, keepGunPlacement = true },
         // машины Meshy
         new CarDef{ name = "Interceptor", donor = SportDonor, length = 4.9f },
         new CarDef{ name = "Bukhanka", donor = TruckDonor, length = 4.4f },
@@ -153,6 +154,9 @@ public static class MeshyCarBuilder
         if(propeller != null) cutTriangles.UnionWith(propeller.triangles);
 
         // --- донор
+        // Ручная расстановка пулемётов из текущего префаба - вернём её после пересборки.
+        Dictionary<string, (Vector3 pos, Quaternion rot)> manualGuns = def.keepGunPlacement ? ReadGunPlacement(PrefabPath(def)) : null;
+
         var car = (GameObject)PrefabUtility.InstantiatePrefab(donor);
         PrefabUtility.UnpackPrefabInstance(car, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
         car.name = def.name;
@@ -279,6 +283,7 @@ public static class MeshyCarBuilder
 
         float ground = RestWheelCenter(colliders[2], car.transform).y - colliders[2].radius;
         FitGunsAndMines(car, bodyMesh, offset, def.gunsOnWings, ground, ground + frontRadius * 2f);
+        if(manualGuns != null) ApplyGunPlacement(car, manualGuns);
 
         if(def.ability != null && car.GetComponent(def.ability) == null) car.AddComponent(def.ability);
         if(def.spikedRear && car.GetComponent<SpikedRear>() == null) car.AddComponent<SpikedRear>();
@@ -293,6 +298,30 @@ public static class MeshyCarBuilder
         Object.DestroyImmediate(car);
         Debug.Log($"MeshyCarBuilder: {def.name} собран (донор {def.donor}, колёс выделено {realWheels}{(def.kamikaze ? ", пропеллер " + (propeller != null ? "выделен" : "не найден") : "")})");
         return prefab;
+    }
+
+    // ------------------------------------------------------------------ ручная расстановка пулемётов
+
+    static readonly string[] GunTransforms = { "Guns", "LeftGun", "RigthRun" };
+
+    static Dictionary<string, (Vector3 pos, Quaternion rot)> ReadGunPlacement(string prefabPath)
+    {
+        GameObject existing = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+        if(existing == null) return null;
+        var result = new Dictionary<string, (Vector3, Quaternion)>();
+        foreach(string n in GunTransforms){
+            Transform t = FindChild(existing.transform, n);
+            if(t != null) result[n] = (t.localPosition, t.localRotation);
+        }
+        return result.Count > 0 ? result : null;
+    }
+
+    static void ApplyGunPlacement(GameObject car, Dictionary<string, (Vector3 pos, Quaternion rot)> placement)
+    {
+        foreach(var pair in placement){
+            Transform t = FindChild(car.transform, pair.Key);
+            if(t != null) t.SetLocalPositionAndRotation(pair.Value.pos, pair.Value.rot);
+        }
     }
 
     // ------------------------------------------------------------------ стандартные колёса
