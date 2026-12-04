@@ -39,9 +39,12 @@ public class CameraOcclusionHider : MonoBehaviour
     readonly Dictionary<Material, Material> fadeMaterials = new Dictionary<Material, Material>();
     readonly HashSet<Renderer> occludingNow = new HashSet<Renderer>();
     readonly List<Renderer> finished = new List<Renderer>();
-    // Инициализируется сразу, а не в Awake() - при входе в Play Mode без Domain Reload (включено
-    // в этом проекте) порядок Awake() относительно первого LateUpdate() не всегда гарантирован.
-    MaterialPropertyBlock block = new MaterialPropertyBlock();
+    // Не [SerializeField] - при пересборке скриптов с отключённым Domain Reload (включено в этом
+    // проекте) Unity переносит в новый экземпляр компонента только сериализуемые поля, а это
+    // остаётся null, даже если было проинициализировано инлайн или в Awake(). Поэтому создаём
+    // лениво, прямо в месте использования (см. Block ниже), а не полагаемся на Awake().
+    MaterialPropertyBlock block;
+    MaterialPropertyBlock Block => block ??= new MaterialPropertyBlock();
 
     void Awake()
     {
@@ -121,11 +124,11 @@ public class CameraOcclusionHider : MonoBehaviour
         if(fadeMaterialTemplate == null) return;
 
         for(int i = 0; i < state.tints.Length; i++){
-            rend.GetPropertyBlock(block, i);
+            rend.GetPropertyBlock(Block, i);
             Color c = state.tints[i];
             c.a *= state.alpha;
-            block.SetColor(BaseColorId, c);
-            rend.SetPropertyBlock(block, i);
+            Block.SetColor(BaseColorId, c);
+            rend.SetPropertyBlock(Block, i);
         }
     }
 
