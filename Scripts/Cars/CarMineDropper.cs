@@ -86,6 +86,7 @@ public class CarMineDropper : MonoBehaviour
 
         mine.damagePercent = damagePercent;
         mine.explosionEffectPrefab = explosionEffect;
+        mine.owner = GetComponent<CarHealth>();
 
         ApplyRandomObstacleLayer(mineObj);
 

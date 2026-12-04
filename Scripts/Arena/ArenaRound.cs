@@ -65,6 +65,9 @@ public class ArenaRound : MonoBehaviour
         templateRoot.transform.SetParent(transform, false);
 
         foreach(PrometeoCarController car in FindObjectsByType<PrometeoCarController>()){
+            // Перевёрнутую машину ставит на колёса CarAutoFlip - добавляем его до снятия шаблона,
+            // чтобы он был и у всех возрождённых копий.
+            if(car.GetComponent<CarAutoFlip>() == null) car.gameObject.AddComponent<CarAutoFlip>();
             GameObject template = Instantiate(car.gameObject, templateRoot.transform);
             template.name = car.name;
             CarRole role = car.GetComponent<CarRole>();

@@ -11,11 +11,19 @@ public class CarMine : MonoBehaviour
 
     [HideInInspector] public float damagePercent;
     [HideInInspector] public GameObject explosionEffectPrefab;
+    // Кто поставил мину - ему засчитывается фраг, если мина добьёт соперника.
+    [HideInInspector] public CarHealth owner;
 
     [Tooltip("AudioSource со звуком взрыва - с уже назначенным в инспекторе AudioClip, как и остальные звуки в проекте (explosionSound/collisionSound у CarHealth и т.д.). Настраивается прямо на префабе мины")]
     [SerializeField] AudioSource explosionSound;
 
     float armTime;
+
+    // Все мины на карте - EnemyCarAI объезжает те, что видит перед собой, и не сдаёт на них назад.
+    public static readonly System.Collections.Generic.List<CarMine> Active = new System.Collections.Generic.List<CarMine>();
+
+    void OnEnable() { Active.Add(this); }
+    void OnDisable() { Active.Remove(this); }
 
     void Awake()
     {
@@ -32,7 +40,7 @@ public class CarMine : MonoBehaviour
         CarHealth health = other.GetComponentInParent<CarHealth>();
         if(health == null || health.isDead) return;
 
-        health.TakeDamage(health.maxHealth * damagePercent);
+        health.TakeDamage(health.maxHealth * damagePercent, owner != health ? owner : null);
         Explode();
     }
 

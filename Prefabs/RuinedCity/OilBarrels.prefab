@@ -71,9 +71,13 @@ MonoBehaviour:
   instantBreakSpeed: 20
   minDamageSpeed: 8
   carSpeedKeptOnBreak: 0.75
-  debrisCount: 8
-  debrisForce: 6
-  debrisLifetime: 6
+  fragmentCount: 6
+  chipCount: 6
+  mass: 90
+  debrisForce: 4
+  debrisLifetime: 7
+  dustMaterial: {fileID: 2100000, guid: 6f88c4b7a24b64343b5493233dc96e73, type: 2}
+  dustColor: {r: 0.55, g: 0.5, b: 0.43, a: 0.55}
   breakEffect: {fileID: 1121192042590650, guid: e1b08032bec16ba4eb1ae23cbd572664, type: 3}
   breakSound: {fileID: 8300000, guid: e87aa2e05acee4b2c839d755dc3af5b6, type: 3}
   explosionRadius: 8

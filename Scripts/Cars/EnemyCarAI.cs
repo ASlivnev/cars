@@ -60,6 +60,34 @@ public class EnemyCarAI : MonoBehaviour
     [Tooltip("Сколько секунд максимум бот гонится за одним бонусом, прежде чем бросить")]
     public float pickupChaseTimeout = 8f;
 
+    [Header("Характер")]
+    [Tooltip("Каждому боту при старте выпадают свои агрессивность и мастерство - на арене получаются разные соперники, а не восемь одинаковых клонов")]
+    public bool randomizePersonality = true;
+    [Tooltip("Агрессивность: чаще мстит обидчику, охотнее добивает слабых, позже отступает при низком здоровье, смелее идёт в лобовую")]
+    [Range(0f, 1f)]
+    public float aggression = 0.6f;
+    [Tooltip("Мастерство: быстрее реагирует, точнее целится и стреляет, чаще уворачивается и вовремя тормозит")]
+    [Range(0f, 1f)]
+    public float skill = 0.6f;
+
+    [Header("Выбор цели")]
+    [Tooltip("Как часто (сек) бот пересматривает цель. Сменит её, только если новая заметно выгоднее текущей")]
+    public float targetEvaluationInterval = 2.5f;
+    [Tooltip("Сколько секунд бот помнит, кто его ударил - такая цель получает большой приоритет")]
+    public float revengeMemory = 6f;
+
+    [Header("Тактика")]
+    [Tooltip("Если цель смотрит прямо на бота, он заходит ей во фланг на это расстояние (м) - удар в бок наносит урон только жертве, а лобовой - обоим")]
+    public float flankOffset = 7f;
+    [Tooltip("Радиус, в котором бот следит за машинами, несущимися на него в лоб")]
+    public float evadeCheckRadius = 25f;
+    [Tooltip("Сколько секунд длится уклонение в сторону")]
+    public float evadeDuration = 0.7f;
+    [Tooltip("При низком здоровье бот едет к аптечке, даже если её не видно, если она ближе этого расстояния (м)")]
+    public float healthPickupMemoryRange = 150f;
+    [Tooltip("Замедление (м/с²), на которое бот рассчитывает при торможении перед стеной - удар о здание наносит урон")]
+    public float wallBrakeDeceleration = 9f;
+
     [Header("Вождение в поворотах")]
     [Tooltip("Угол до цели (град.), выше которого AI дёргает ручник для резкого разворота")]
     public float sharpTurnAngle = 50f;
@@ -198,6 +226,21 @@ public class EnemyCarAI : MonoBehaviour
     float chaseGiveUpTime;
     float pickupDecisionTimer;
 
+    CarHealth lastAttacker;
+    int stuckCount;
+    int ramBackoffCount;
+    float lastRamBackoffTime = -999f;
+    Transform ignoredTarget;
+    float ignoreTargetUntil;
+    float lastStuckTime = -999f;
+    float lastAttackedTime = -999f;
+    float targetEvaluationTimer;
+    float evadeTimer;
+    float evadeCooldownTimer;
+    Vector3 evadeDirection;
+    Vector3 fleePoint;
+    float fleePointTimer;
+
     NavMeshPath navPath;
     Vector3[] pathCorners = new Vector3[0];
     int pathCornerIndex;
@@ -231,6 +274,9 @@ public class EnemyCarAI : MonoBehaviour
         nitro = GetComponent<CarNitro>();
         mineDropper = GetComponent<CarMineDropper>();
         jumpBooster = GetComponent<CarJumpBooster>();
+        myHealth = GetComponent<CarHealth>();
+        if(myHealth != null) myHealth.Damaged += OnDamaged;
+        ApplyPersonality();
         baseMaxSpeed = car.GetMaxSpeed();
         lastCheckPosition = transform.position;
         PickRandomTarget();
@@ -252,6 +298,14 @@ public class EnemyCarAI : MonoBehaviour
         if(retargetTimer <= 0f || currentTarget == null || IsTargetDead()){
             PickRandomTarget();
         }
+
+        targetEvaluationTimer -= Time.deltaTime;
+        if(targetEvaluationTimer <= 0f){
+            targetEvaluationTimer = targetEvaluationInterval;
+            if(!AllAgainstPlayer) ChooseBestTarget(false);
+        }
+
+        UpdateEvasion();
 
         UpdateRubberBanding();
         HandleShooting();
@@ -289,30 +343,7 @@ public class EnemyCarAI : MonoBehaviour
             return;
         }
 
-        List<PrometeoCarController> candidates = new List<PrometeoCarController>();
-        foreach(PrometeoCarController candidate in PrometeoCarController.AllCars){
-            if(candidate == null || candidate == car) continue;
-            CarHealth health = candidate.GetComponent<CarHealth>();
-            if(health != null && health.isDead) continue;
-            candidates.Add(candidate);
-        }
-
-        if(candidates.Count == 0){
-            currentTarget = null;
-            currentTargetRb = null;
-            return;
-        }
-
-        // Сначала пробуем выбрать цель, у которой ещё не набралось maxAttackersPerTarget
-        // атакующих - это распределяет ботов по разным машинам вместо того, чтобы все
-        // ломились к одной и той же жертве. Если свободных целей нет (все уже "разобраны"),
-        // выбираем из полного списка, чтобы не оставлять AI вообще без цели.
-        List<PrometeoCarController> underAttacked = candidates.FindAll(c => CountAttackers(c.transform) < maxAttackersPerTarget);
-        List<PrometeoCarController> pool = underAttacked.Count > 0 ? underAttacked : candidates;
-
-        PrometeoCarController chosen = pool[Random.Range(0, pool.Count)];
-        currentTarget = chosen.transform;
-        currentTargetRb = chosen.GetComponent<Rigidbody>();
+        ChooseBestTarget(true);
     }
 
     // Режим "все против игрока" (см. AllAgainstPlayer) - других ботов вообще не рассматриваем
@@ -363,14 +394,24 @@ public class EnemyCarAI : MonoBehaviour
     {
         UpdatePerceivedTarget();
 
+        // Приоритеты: увернуться от летящего в лоб > подобрать нужный бонус > при низком здоровье
+        // уехать к аптечке или от преследователя > атаковать (по возможности во фланг).
         ArenaPickup pickup = FindPickupToGrab();
-        Vector3 goal = pickup != null ? pickup.transform.position : perceivedTargetPoint;
+        Vector3 goal;
+        if(pickup != null) goal = pickup.transform.position;
+        else if(IsRetreating()) goal = RetreatGoal();
+        else goal = AttackPoint();
 
-        Vector3 desiredDirection = GetNavigationPoint(goal) - transform.position;
-        desiredDirection.y = 0f;
-        desiredDirection = desiredDirection.sqrMagnitude > 0.01f ? desiredDirection.normalized : transform.forward;
+        Vector3 desiredDirection;
+        if(evadeTimer > 0f){
+            desiredDirection = evadeDirection;
+        }else{
+            desiredDirection = GetNavigationPoint(goal) - transform.position;
+            desiredDirection.y = 0f;
+            desiredDirection = desiredDirection.sqrMagnitude > 0.01f ? desiredDirection.normalized : transform.forward;
+        }
 
-        Vector3 combinedDirection = desiredDirection + ComputeSeparation() * separationWeight;
+        Vector3 combinedDirection = desiredDirection + ComputeSeparation() * separationWeight + ComputeMineAvoidance();
         Vector3 finalDirection = combinedDirection.sqrMagnitude > 0.01f
             ? AvoidObstacles(combinedDirection.normalized)
             : transform.forward;
@@ -378,6 +419,277 @@ public class EnemyCarAI : MonoBehaviour
         if(isReversing) return;
 
         DriveTowards(transform.position + finalDirection * 10f);
+    }
+
+    // Текущее состояние бота одной строкой - для отладки (видно в инспекторе через Debug-режим
+    // или в логах тестов).
+    public string DebugState =>
+        $"target={(currentTarget != null ? currentTarget.name : "-")} dist={(currentTarget != null ? FlatDistance(transform.position, currentTarget.position) : 0f):F0} " +
+        $"speed={car.carSpeed:F0} retreat={IsRetreating()} evade={evadeTimer > 0f} pickup={(chasedPickup != null ? chasedPickup.type.ToString() : "-")} " +
+        $"tilt={Vector3.Angle(transform.up, Vector3.up):F0} y={transform.position.y:F1} reversing={isReversing} clump={isRetreatingFromClump} path={(directLineToTargetClear ? "direct" : pathCorners.Length + " corners")}";
+
+    // ------------------------------------------------------------------ характер
+
+    // Мастерство задаёт реакцию, точность и частоту стрельбы. Неопытный бот медленнее замечает
+    // манёвры цели, сильнее мажет и реже стреляет.
+    void ApplyPersonality()
+    {
+        if(randomizePersonality){
+            aggression = Random.Range(0.3f, 1f);
+            skill = Random.Range(0.35f, 1f);
+        }
+        reactionDelay = Mathf.Lerp(0.3f, 0.08f, skill);
+        aimErrorRadius = Mathf.Lerp(3f, 0.6f, skill);
+        shootCooldownMin = Mathf.Lerp(9f, 3f, skill);
+        shootCooldownMax = shootCooldownMin + 3f;
+        burstDuration = Mathf.Lerp(0.8f, 1.6f, skill);
+        fireAngleThreshold = Mathf.Lerp(5f, 10f, skill);
+    }
+
+    void OnDestroy()
+    {
+        if(myHealth != null) myHealth.Damaged -= OnDamaged;
+    }
+
+    // Кто-то ударил бота - запоминаем обидчика, и (чем агрессивнее бот, тем вероятнее) сразу
+    // переключаемся на него.
+    void OnDamaged(CarHealth attacker, float amount)
+    {
+        if(attacker == null || attacker == myHealth || attacker.isDead) return;
+        lastAttacker = attacker;
+        lastAttackedTime = Time.time;
+
+        if(AllAgainstPlayer || attacker.transform == currentTarget) return;
+        if(Random.value < 0.3f + 0.6f * aggression){
+            SetTarget(attacker.GetComponent<PrometeoCarController>());
+        }
+    }
+
+    void SetTarget(PrometeoCarController target)
+    {
+        if(target == null) return;
+        currentTarget = target.transform;
+        currentTargetRb = target.GetComponent<Rigidbody>();
+        retargetTimer = retargetInterval;
+        reactionTimer = 0f;
+    }
+
+    // ------------------------------------------------------------------ выбор цели
+
+    // Цель выбирается по очкам: ближе, слабее (добить), обидчик, видна напрямую - лучше;
+    // неуязвимая после возрождения не рассматривается, а уже "разобранная" другими ботами
+    // (maxAttackersPerTarget) - сильно хуже. force=false - сменить цель, только если новая
+    // заметно лучше текущей, чтобы бот не метался между двумя одинаковыми вариантами.
+    void ChooseBestTarget(bool force)
+    {
+        PrometeoCarController best = null;
+        float bestScore = 0f;
+        float currentScore = -1f;
+
+        foreach(PrometeoCarController candidate in PrometeoCarController.AllCars){
+            if(candidate == null || candidate == car) continue;
+            float score = TargetScore(candidate);
+            if(score <= 0f) continue;
+
+            if(candidate.transform == currentTarget) currentScore = score;
+            score += Random.value * 0.15f;
+            if(score > bestScore){
+                bestScore = score;
+                best = candidate;
+            }
+        }
+
+        if(best == null){
+            if(force){
+                currentTarget = null;
+                currentTargetRb = null;
+            }
+            return;
+        }
+
+        if(force || currentScore <= 0f || bestScore > currentScore * 1.3f){
+            SetTarget(best);
+        }
+    }
+
+    float TargetScore(PrometeoCarController candidate)
+    {
+        CarHealth health = candidate.GetComponent<CarHealth>();
+        if(health == null || health.isDead || health.IsInvulnerable) return -1f;
+        if(candidate.transform == ignoredTarget && Time.time < ignoreTargetUntil) return -1f;
+
+        float distance = FlatDistance(transform.position, candidate.transform.position);
+        float score = 1.5f / (1f + distance / 50f);
+
+        float hp = health.currentHealth / health.maxHealth;
+        score += (1f - hp) * (0.4f + 0.6f * aggression);
+
+        if(health == lastAttacker && Time.time - lastAttackedTime < revengeMemory){
+            score += 1f;
+        }
+
+        int attackers = CountAttackers(candidate.transform);
+        if(attackers >= maxAttackersPerTarget) score *= 0.35f;
+
+        if(CanSee(candidate.transform.position)) score += 0.3f;
+        return score;
+    }
+
+    // ------------------------------------------------------------------ атака
+
+    // Урон получает тот, в кого врезались передом (см. CarHealth.OnCollisionEnter), а в лобовой
+    // достаётся обоим. Поэтому если цель смотрит прямо на бота, он не лезет в лоб, а заходит
+    // сбоку - на точку flankOffset метров от борта цели. Вплотную, издалека, или если бот заметно
+    // сильнее и агрессивен - просто таранит.
+    Vector3 AttackPoint()
+    {
+        if(currentTarget == null) return perceivedTargetPoint;
+
+        Vector3 toMe = transform.position - currentTarget.position;
+        toMe.y = 0f;
+        float distance = toMe.magnitude;
+        if(distance < 9f || distance > 60f) return perceivedTargetPoint;
+
+        float facing = Vector3.Dot(currentTarget.forward, toMe / distance);
+        if(facing < 0.55f) return perceivedTargetPoint;
+
+        CarHealth targetHealth = currentTarget.GetComponent<CarHealth>();
+        float myRatio = myHealth != null ? myHealth.currentHealth / myHealth.maxHealth : 1f;
+        float targetRatio = targetHealth != null ? targetHealth.currentHealth / targetHealth.maxHealth : 1f;
+        bool goHeadOn = aggression > 0.75f && myRatio > targetRatio + 0.25f;
+        if(goHeadOn) return perceivedTargetPoint;
+
+        float side = Vector3.Dot(currentTarget.right, toMe) >= 0f ? 1f : -1f;
+        return currentTarget.position + currentTarget.right * side * flankOffset + currentTarget.forward * 3f;
+    }
+
+    // ------------------------------------------------------------------ отступление
+
+    // Порог отступления зависит от характера: осторожный бот уходит уже на 40% здоровья,
+    // самый агрессивный - только на 15%.
+    bool IsRetreating()
+    {
+        if(myHealth == null) return false;
+        return myHealth.currentHealth / myHealth.maxHealth < Mathf.Lerp(0.4f, 0.15f, aggression);
+    }
+
+    // Куда ехать при отступлении: к ближайшей доступной аптечке (бот помнит, где они, даже если не
+    // видит), иначе прочь от ближайшего соперника. Если угрозы рядом нет - продолжает атаку.
+    Vector3 RetreatGoal()
+    {
+        ArenaPickup nearestHealth = null;
+        float nearestDistance = healthPickupMemoryRange;
+        foreach(ArenaPickup pickup in ArenaPickup.Available){
+            if(pickup.type != ArenaPickup.PickupType.Health) continue;
+            float d = FlatDistance(transform.position, pickup.transform.position);
+            if(d < nearestDistance){
+                nearestDistance = d;
+                nearestHealth = pickup;
+            }
+        }
+        if(nearestHealth != null) return nearestHealth.transform.position;
+
+        fleePointTimer -= Time.deltaTime;
+        if(fleePointTimer > 0f) return fleePoint;
+        fleePointTimer = 2f;
+
+        Transform threat = null;
+        float threatDistance = 45f;
+        foreach(PrometeoCarController other in PrometeoCarController.AllCars){
+            if(other == null || other == car) continue;
+            CarHealth h = other.GetComponent<CarHealth>();
+            if(h != null && h.isDead) continue;
+            float d = FlatDistance(transform.position, other.transform.position);
+            if(d < threatDistance){
+                threatDistance = d;
+                threat = other.transform;
+            }
+        }
+
+        if(threat == null){
+            fleePoint = perceivedTargetPoint;
+            return fleePoint;
+        }
+
+        Vector3 away = transform.position - threat.position;
+        away.y = 0f;
+        Vector3 candidate = transform.position + away.normalized * 40f;
+        fleePoint = NavMesh.SamplePosition(candidate, out NavMeshHit hit, 15f, NavMesh.AllAreas) ? hit.position : candidate;
+        return fleePoint;
+    }
+
+    // ------------------------------------------------------------------ уклонение
+
+    // Если кто-то несётся на бота передом (а не просто едет мимо) и бот не собирается сам идти с
+    // ним в лоб - короткий рывок вбок, прочь с линии удара. Опытные боты уворачиваются чаще.
+    void UpdateEvasion()
+    {
+        if(evadeTimer > 0f){
+            evadeTimer -= Time.deltaTime;
+            return;
+        }
+        evadeCooldownTimer -= Time.deltaTime;
+        if(evadeCooldownTimer > 0f) return;
+
+        foreach(PrometeoCarController other in PrometeoCarController.AllCars){
+            if(other == null || other == car) continue;
+            CarHealth h = other.GetComponent<CarHealth>();
+            if(h != null && h.isDead) continue;
+
+            Vector3 toMe = transform.position - other.transform.position;
+            toMe.y = 0f;
+            float distance = toMe.magnitude;
+            if(distance > evadeCheckRadius || distance < 3f) continue;
+
+            if(Vector3.Dot(other.transform.forward, toMe / distance) < 0.9f) continue;
+
+            Rigidbody otherRb = other.GetComponent<Rigidbody>();
+            if(otherRb == null) continue;
+            float closingSpeed = Vector3.Dot(otherRb.linearVelocity - rb.linearVelocity, toMe / distance);
+            if(closingSpeed < 7f) continue;
+
+            // Свою цель, если мы сильнее, встречаем лбом - уворачиваться незачем.
+            bool isMyTarget = other.transform == currentTarget;
+            float myRatio = myHealth != null ? myHealth.currentHealth / myHealth.maxHealth : 1f;
+            float otherRatio = h != null ? h.currentHealth / h.maxHealth : 1f;
+            if(isMyTarget && myRatio > otherRatio) continue;
+
+            evadeCooldownTimer = 1.5f;
+            if(Random.value > Mathf.Lerp(0.3f, 0.9f, skill)) return;
+
+            float side = Vector3.Dot(other.transform.right, toMe) >= 0f ? 1f : -1f;
+            evadeDirection = (other.transform.right * side + transform.forward * 0.4f).normalized;
+            evadeDirection.y = 0f;
+            evadeTimer = evadeDuration;
+            return;
+        }
+    }
+
+    // ------------------------------------------------------------------ торможение
+
+    bool ShouldBrake(Vector3 targetPosition)
+    {
+        float speedKmH = car.carSpeed;
+        if(speedKmH < 25f) return false;
+
+        // Луч только по зданиям (pickupSightBlockers = Obstacles): машины по курсу - это таран, а не
+        // повод тормозить. Новичок замечает стену позже (короче дистанция проверки) и чаще в неё врезается.
+        float speed = speedKmH / 3.6f;
+        float stoppingDistance = (speed * speed / (2f * wallBrakeDeceleration) + 3f) * Mathf.Lerp(0.6f, 1.1f, skill);
+        Vector3 origin = transform.position + Vector3.up * 0.6f;
+        if(Physics.Raycast(origin, transform.forward, stoppingDistance, pickupSightBlockers, QueryTriggerInteraction.Ignore)){
+            return true;
+        }
+
+        // Впереди крутой поворот маршрута - сбрасываем скорость заранее, по тормозному пути.
+        if(GetUpcomingTurn(out float turnDistance, out float safeSpeed) && speedKmH > safeSpeed){
+            float safe = safeSpeed / 3.6f;
+            float brakingDistance = (speed * speed - safe * safe) / (2f * wallBrakeDeceleration);
+            if(turnDistance < brakingDistance + 4f) return true;
+        }
+
+        // Слишком крутой поворот на высокой скорости - сначала сбросить скорость.
+        return speedKmH > 60f && Mathf.Abs(GetSignedAngleTo(targetPosition)) > 75f;
     }
 
     // Бонус, за которым бот едет сейчас (null - едем к цели как обычно). Решение пересматривается
@@ -468,7 +780,14 @@ public class EnemyCarAI : MonoBehaviour
 
         if(directLineToTargetClear || pathCorners.Length < 2) return targetPoint;
 
-        while(pathCornerIndex < pathCorners.Length - 1 && FlatDistance(transform.position, pathCorners[pathCornerIndex]) < waypointReachDistance){
+        // К следующему углу маршрута переходим, только когда до него есть свободный проезд шириной
+        // с машину (или когда уже вплотную к текущему углу). Раньше переключение шло за 6 м до угла
+        // по расстоянию, и бот начинал поворачивать слишком рано - срезал угол и бился о здание.
+        while(pathCornerIndex < pathCorners.Length - 1){
+            float distanceToCorner = FlatDistance(transform.position, pathCorners[pathCornerIndex]);
+            bool reached = distanceToCorner < 2.5f;
+            bool canCut = distanceToCorner < waypointReachDistance * 2f && IsCorridorClear(transform.position, pathCorners[pathCornerIndex + 1]);
+            if(!reached && !canCut) break;
             pathCornerIndex++;
         }
 
@@ -482,7 +801,10 @@ public class EnemyCarAI : MonoBehaviour
         Vector3 origin = transform.position + Vector3.up * 0.5f;
         Vector3 toTarget = targetPoint - transform.position;
         toTarget.y = 0f;
-        directLineToTargetClear = toTarget.sqrMagnitude < 0.01f || !IsRealObstacle(origin, toTarget.normalized, toTarget.magnitude);
+        // Тонкий луч из центра машины проходил мимо угла здания, в который упирался борт, - поэтому
+        // здания проверяем коридором шириной с машину, а мягкие препятствия (ящики, бочки) - лучом.
+        directLineToTargetClear = toTarget.sqrMagnitude < 0.01f
+            || (IsCorridorClear(transform.position, targetPoint) && !IsRealObstacle(origin, toTarget.normalized, toTarget.magnitude));
 
         pathCorners = new Vector3[0];
         if(directLineToTargetClear) return;
@@ -497,11 +819,75 @@ public class EnemyCarAI : MonoBehaviour
         pathCornerIndex = 1;
     }
 
+    // Свободен ли проезд по прямой шириной с машину - сферический луч по зданиям (Obstacles).
+    bool IsCorridorClear(Vector3 from, Vector3 to)
+    {
+        Vector3 origin = from + Vector3.up * 0.8f;
+        Vector3 delta = to + Vector3.up * 0.8f - origin;
+        delta.y = 0f;
+        float distance = delta.magnitude;
+        if(distance < 0.1f) return true;
+        return !Physics.SphereCast(origin, 1.3f, delta / distance, out _, distance, pickupSightBlockers, QueryTriggerInteraction.Ignore);
+    }
+
+    // Безопасная скорость (км/ч) для ближайшего поворота маршрута и расстояние до него. Чем круче
+    // поворот, тем медленнее надо в него входить.
+    bool GetUpcomingTurn(out float distance, out float safeSpeed)
+    {
+        distance = 0f;
+        safeSpeed = float.MaxValue;
+        if(directLineToTargetClear || pathCornerIndex >= pathCorners.Length - 1 || pathCornerIndex < 1) return false;
+
+        Vector3 corner = pathCorners[pathCornerIndex];
+        Vector3 inDir = corner - transform.position;
+        Vector3 outDir = pathCorners[pathCornerIndex + 1] - corner;
+        inDir.y = 0f;
+        outDir.y = 0f;
+        float turn = Vector3.Angle(inDir, outDir);
+        if(turn < 35f) return false;
+
+        distance = inDir.magnitude;
+        safeSpeed = turn > 75f ? 40f : 60f;
+        return true;
+    }
+
     static float FlatDistance(Vector3 a, Vector3 b)
     {
         a.y = 0f;
         b.y = 0f;
         return Vector3.Distance(a, b);
+    }
+
+    // Мины впереди по курсу (в том числе свои - они взрываются под кем угодно) отталкивают бота в
+    // сторону так же, как соседние машины. Чем ближе мина, тем сильнее отворот.
+    Vector3 ComputeMineAvoidance()
+    {
+        Vector3 push = Vector3.zero;
+        foreach(CarMine mine in CarMine.Active){
+            if(mine == null) continue;
+            Vector3 toMine = mine.transform.position - transform.position;
+            toMine.y = 0f;
+            float distance = toMine.magnitude;
+            if(distance > 12f || distance < 0.01f) continue;
+            if(Vector3.Dot(transform.forward, toMine / distance) < 0.3f) continue;
+
+            // Отворачиваем вбок от линии на мину, в ту сторону, где она не лежит.
+            float side = Vector3.Dot(transform.right, toMine) > 0f ? -1f : 1f;
+            push += transform.right * side * (1f - distance / 12f) * 1.5f;
+        }
+        return push;
+    }
+
+    bool IsMineBehind(float range)
+    {
+        foreach(CarMine mine in CarMine.Active){
+            if(mine == null) continue;
+            Vector3 toMine = mine.transform.position - transform.position;
+            toMine.y = 0f;
+            float distance = toMine.magnitude;
+            if(distance < range && Vector3.Dot(-transform.forward, toMine / Mathf.Max(distance, 0.01f)) > 0.5f) return true;
+        }
+        return false;
     }
 
     // Отталкивание от соседних машин (кроме текущей цели - её как раз нужно таранить, а не
@@ -536,9 +922,15 @@ public class EnemyCarAI : MonoBehaviour
         if(reactionTimer > 0f) return;
         reactionTimer = reactionDelay;
 
+        // Упреждение - по времени, за которое бот долетит до цели на своей скорости (а не
+        // фиксированные полсекунды): издалека метит туда, где цель будет, вплотную - в неё саму.
         Vector3 targetPoint = currentTarget.position;
         if(currentTargetRb != null){
-            targetPoint += currentTargetRb.linearVelocity * 0.5f;
+            float distance = FlatDistance(transform.position, currentTarget.position);
+            float leadTime = Mathf.Clamp(distance / Mathf.Max(rb.linearVelocity.magnitude, 8f), 0f, 1.5f) * Mathf.Lerp(0.5f, 1f, skill);
+            Vector3 targetVelocity = currentTargetRb.linearVelocity;
+            targetVelocity.y = 0f;
+            targetPoint += targetVelocity * leadTime;
         }
 
         Vector2 aimError = Random.insideUnitCircle * aimErrorRadius;
@@ -608,7 +1000,8 @@ public class EnemyCarAI : MonoBehaviour
 
         nitroCooldownTimer -= Time.deltaTime;
         if(nitroCooldownTimer > 0f) return;
-        if(!IsGoodRammingOpportunity()) return;
+        bool escaping = IsRetreating() && IsSomeoneTailgating();
+        if(!escaping && !IsGoodRammingOpportunity()) return;
 
         nitroCooldownTimer = nitroCooldown;
 
@@ -849,6 +1242,18 @@ public class EnemyCarAI : MonoBehaviour
     {
         SteerTowards(targetPosition);
 
+        // Удар о здание наносит урон - перед стеной по курсу и перед крутым поворотом на большой
+        // скорости бот сбрасывает газ и тормозит. Тормозной путь считается по текущей скорости.
+        if(ShouldBrake(targetPosition)){
+            if(isHandbraking){
+                car.RecoverTraction();
+                isHandbraking = false;
+            }
+            car.ThrottleOff();
+            car.Brakes();
+            return;
+        }
+
         bool fastEnoughToDrift = Mathf.Abs(car.carSpeed) > minSpeedForHandbrakeTurn;
         bool forwardBlocked = IsRealObstacle(transform.position + Vector3.up * 0.5f, transform.forward);
 
@@ -932,14 +1337,61 @@ public class EnemyCarAI : MonoBehaviour
         stuckCheckTimer = 0f;
 
         if(movedDistance < minMoveDistance && reverseCooldownTimer <= 0f){
+            // Сцепились с целью бампер в бампер - это не застревание, а таран без скорости. Урон
+            // зависит от скорости удара, поэтому толкаться бесполезно: отъезжаем прямо назад и
+            // разгоняемся для нового удара.
+            if(currentTarget != null && FlatDistance(transform.position, currentTarget.position) < 7f){
+                ramBackoffCount = Time.time - lastRamBackoffTime < 12f ? ramBackoffCount + 1 : 1;
+                lastRamBackoffTime = Time.time;
+                isReversing = true;
+
+                // Третий отъезд подряд, а разогнаться так и не выходит (сцепились, позади стена) -
+                // откатываемся подальше в самую свободную сторону и на время бросаем эту цель.
+                if(ramBackoffCount >= 3){
+                    ramBackoffCount = 0;
+                    reverseTimer = Random.Range(2f, 3f);
+                    reverseTargetDirection = FindBestReverseDirection();
+                    ignoredTarget = currentTarget;
+                    ignoreTargetUntil = Time.time + 6f;
+                    ChooseBestTarget(true);
+                    return;
+                }
+
+                reverseTimer = Random.Range(1.2f, 1.8f);
+                reverseTargetDirection = transform.forward;
+                return;
+            }
+
+            // Застревает снова и снова в одном месте (зацепился за угол, обломки, автобус) -
+            // обычного короткого отъезда не хватает: сдаём назад дольше, пробуем подпрыгнуть
+            // и строим маршрут заново.
+            stuckCount = Time.time - lastStuckTime < 10f ? stuckCount + 1 : 1;
+            lastStuckTime = Time.time;
+
             isReversing = true;
-            reverseTimer = Random.Range(reverseDurationMin, reverseDurationMax);
             reverseTargetDirection = FindBestReverseDirection();
+            if(stuckCount >= 3){
+                reverseTimer = Random.Range(2.5f, 3.5f);
+                if(jumpBooster != null) jumpBooster.TryJump();
+                pathRecalcTimer = 0f;
+                stuckCount = 0;
+            }else{
+                reverseTimer = Random.Range(reverseDurationMin, reverseDurationMax);
+            }
         }
     }
 
     void HandleReverse()
     {
+        // Мина прямо позади - назад нельзя, прерываем манёвр (дальше бот её объедет передом).
+        if(IsMineBehind(5f)){
+            isReversing = false;
+            reverseCooldownTimer = reverseCooldown;
+            stuckCheckTimer = 0f;
+            lastCheckPosition = transform.position;
+            return;
+        }
+
         SteerTowards(transform.position + reverseTargetDirection * 10f);
         if(isHandbraking){
             car.RecoverTraction();

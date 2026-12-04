@@ -10,7 +10,8 @@ GameObject:
   m_Component:
   - component: {fileID: 4608866006101034619}
   - component: {fileID: 3550629741455885289}
-  - component: {fileID: 312479115244490166}
+  - component: {fileID: 7541547888016878555}
+  - component: {fileID: 2786069240805864580}
   m_Layer: 7
   m_Name: WreckedCar
   m_TagString: Untagged
@@ -54,8 +55,35 @@ BoxCollider:
   m_Enabled: 1
   serializedVersion: 3
   m_Size: {x: 1.6471022, y: 1.4544971, z: 4.2319994}
-  m_Center: {x: 0, y: 0.70724857, z: 0}
---- !u!114 &312479115244490166
+  m_Center: {x: 0, y: 0.7572485, z: 0}
+--- !u!54 &7541547888016878555
+Rigidbody:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 775059916680075955}
+  serializedVersion: 5
+  m_Mass: 350
+  m_LinearDamping: 0.4
+  m_AngularDamping: 0.8
+  m_CenterOfMass: {x: 0, y: 0, z: 0}
+  m_InertiaTensor: {x: 1, y: 1, z: 1}
+  m_InertiaRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ImplicitCom: 1
+  m_ImplicitTensor: 1
+  m_UseGravity: 1
+  m_IsKinematic: 0
+  m_Interpolate: 1
+  m_Constraints: 0
+  m_CollisionDetection: 3
+--- !u!114 &2786069240805864580
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -64,21 +92,14 @@ MonoBehaviour:
   m_GameObject: {fileID: 775059916680075955}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 301a6aba932cd4fc08b49f7eb27c1d40, type: 3}
+  m_Script: {fileID: 11500000, guid: 7184ae7000d884ae096091a5d306d807, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::DestructibleProp
-  health: 30
-  instantBreakSpeed: 60
-  minDamageSpeed: 8
-  carSpeedKeptOnBreak: 0.75
-  debrisCount: 14
-  debrisForce: 6
-  debrisLifetime: 6
-  breakEffect: {fileID: 0}
-  breakSound: {fileID: 8300000, guid: 0bce4fd14cad24f9b847491ace5c2b08, type: 3}
-  explosionRadius: 0
-  explosionDamagePercent: 0.3
-  explosionForce: 8
+  m_EditorClassIdentifier: Assembly-CSharp::PropDeformation
+  minImpactSpeed: 2
+  dentRadius: 1.6
+  dentPerSpeed: 0.035
+  maxDentDepth: 0.9
+  crumpleNoise: 0.35
 --- !u!1001 &8726573463543656943
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -109,7 +130,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -3910990755373119420, guid: dd557b453fa7447cba8736ec38322ab4, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 0.7096147
+      value: 0.75961465
       objectReference: {fileID: 0}
     - target: {fileID: -3910990755373119420, guid: dd557b453fa7447cba8736ec38322ab4, type: 3}
       propertyPath: m_LocalPosition.z

@@ -94,7 +94,7 @@ public class CarHealth : MonoBehaviour
         // от столкновения машин, тут нет "противника", которому нужно было бы разбираться,
         // чей перед участвовал в ударе.
         if(isObstacle){
-            TryDealObstacleDamage();
+            TryDealObstacleDamage(collision);
         }
 
         if(!isOtherCar) return;
@@ -138,18 +138,24 @@ public class CarHealth : MonoBehaviour
         target.TakeDamage(damage, this);
     }
 
-    // Урон от удара о препятствие (obstacleLayer) - зависит от собственной скорости машины,
-    // как и урон от другой машины, но наносится самой себе и по своему отдельному кулдауну
-    // (у препятствия нет CarHealth, поэтому lastDamageTime по сопернику тут не подходит).
-    void TryDealObstacleDamage()
+    // Урон от удара о препятствие (obstacleLayer) наносится самой машине по своему отдельному
+    // кулдауну (у препятствия нет CarHealth, поэтому lastDamageTime по сопернику тут не подходит).
+    // Считается по скорости удара вдоль нормали поверхности, а не по полной скорости машины:
+    // лобовой удар в стену на 60 км/ч бьёт как раньше, а касание бортом вскользь на той же скорости -
+    // почти не ранит. Раньше любое касание стены стоило столько же, сколько удар в лоб.
+    void TryDealObstacleDamage(Collision collision)
     {
         if(Time.time - lastObstacleDamageTime < damageCooldown) return;
+
+        float impactSpeed = GetActualSpeedKmH();
+        if(collision.contactCount > 0){
+            Vector3 normal = collision.GetContact(0).normal;
+            impactSpeed = Mathf.Abs(Vector3.Dot(collision.relativeVelocity, normal)) * 3.6f;
+        }
+        if(impactSpeed < minDamageSpeed) return;
         lastObstacleDamageTime = Time.time;
 
-        float mySpeed = GetActualSpeedKmH();
-        if(mySpeed < minDamageSpeed) return;
-
-        float damagePercent = Mathf.Clamp01(mySpeed / speedFor100PercentDamage);
+        float damagePercent = Mathf.Clamp01(impactSpeed / speedFor100PercentDamage);
         float damage = maxHealth * damagePercent;
         TakeDamage(damage);
     }
@@ -208,6 +214,9 @@ public class CarHealth : MonoBehaviour
     // ArenaRound удаляет их отдельно вместе с обломками.
     public readonly List<GameObject> DetachedParts = new List<GameObject>();
 
+    // (атакующий или null, урон) - EnemyCarAI по нему узнаёт, кто его бьёт, и может ответить.
+    public event System.Action<CarHealth, float> Damaged;
+
     public void TakeDamage(float amount, CarHealth attacker = null)
     {
         if(isDead || IsInvulnerable) return;
@@ -215,6 +224,7 @@ public class CarHealth : MonoBehaviour
         lastAttacker = attacker;
 
         currentHealth -= amount;
+        Damaged?.Invoke(attacker, amount);
         DamagePopup.Show(transform.position + Vector3.up * 2.2f, amount);
         if(currentHealth <= 0f){
             currentHealth = 0f;
