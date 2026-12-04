@@ -80,6 +80,8 @@ public class CarHealth : MonoBehaviour
     void OnCollisionEnter(Collision collision)
     {
         if(isDead) return;
+        // Заезд на трамплин машины с рампой (RampLauncher) - не удар: ни урона, ни звука.
+        if(RampSurface.IsRamp(collision)) return;
 
         bool isObstacle = IsInLayerMask(collision.gameObject.layer, obstacleLayer);
 

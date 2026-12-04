@@ -85,6 +85,8 @@ public class ArenaRound : MonoBehaviour
         }
 
         PlaceCarsRandomly();
+        // Уже здесь, а не в Start: ArenaHUD и ArenaMusic смотрят на флаг в своих Awake/Start.
+        AwaitingPlayerSelection = true;
     }
 
     // Start ArenaRound (порядок -1000) идёт раньше Start всех машин: выключаем ботам ИИ до того, как
@@ -100,11 +102,17 @@ public class ArenaRound : MonoBehaviour
         }
         AwaitingPlayerSelection = true;
         Time.timeScale = 0f;
+        // Звуки машин (моторы играют с playOnAwake) молчат до старта; музыка - ArenaMusic -
+        // помечена ignoreListenerPause и играет и на экране выбора.
+        AudioListener.pause = true;
     }
 
     void OnDestroy()
     {
-        if(AwaitingPlayerSelection) Time.timeScale = 1f;
+        if(AwaitingPlayerSelection){
+            Time.timeScale = 1f;
+            AudioListener.pause = false;
+        }
         if(Instance == this) Instance = null;
     }
 
@@ -176,6 +184,7 @@ public class ArenaRound : MonoBehaviour
 
         AwaitingPlayerSelection = false;
         Time.timeScale = 1f;
+        AudioListener.pause = false;
         PlayerSelected?.Invoke(selected);
     }
 

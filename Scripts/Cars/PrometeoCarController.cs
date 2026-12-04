@@ -109,6 +109,11 @@ public class PrometeoCarController : MonoBehaviour
       public float tireScreechSoundMinVolumeFactor = 0.5f;
       [Tooltip("Pitch звука визга шин на малой скорости (0 км/ч), до применения tireScreechSoundPitchRandomness - на tireScreechSoundFullSpeed pitch всегда 1")]
       public float tireScreechSoundMinPitch = 0.85f;
+      [Tooltip("Скорость (км/ч), на которой звук мотора выходит на полную громкость. Стоящая машина не гудит - громкость растёт от 0 вместе со скоростью")]
+      public float engineSoundFullVolumeSpeed = 40f;
+      [Tooltip("Дистанция (м), дальше которой мотор и визг шин чужой машины уже не слышны (3D-звук)")]
+      public float soundMaxDistance = 70f;
+      float initialCarEngineSoundVolume;
 
     //CONTROLS
 
@@ -225,9 +230,14 @@ public class PrometeoCarController : MonoBehaviour
         // We save the initial pitch of the car engine sound.
         if(carEngineSound != null){
           initialCarEngineSoundPitch = carEngineSound.pitch;
+          initialCarEngineSoundVolume = carEngineSound.volume;
+          // На стоящей машине мотор молчит - громкость поднимает CarSounds() вместе со скоростью.
+          carEngineSound.volume = 0f;
+          MakeSpatial(carEngineSound);
         }
         if(tireScreechSound != null){
           initialTireScreechSoundVolume = tireScreechSound.volume;
+          MakeSpatial(tireScreechSound);
         }
 
         // We invoke 2 methods inside this script. CarSpeedUI() changes the text of the UI object that stores
@@ -425,6 +435,16 @@ public class PrometeoCarController : MonoBehaviour
     // pitch of the sound will be at its lowest point. On the other hand, it will sound fast when the car speed is high because
     // the pitch of the sound will be the sum of the initial pitch + the car speed divided by 100f.
     // Apart from that, the tireScreechSound will play whenever the car starts drifting or losing traction.
+    // В префабах звуки 2D - тогда моторы всех машин арены слышны одинаково громко, где бы они ни
+    // были. Делаем их 3D: свою машину слышно (AudioListener на ней), чужие - только рядом.
+    void MakeSpatial(AudioSource source){
+      source.spatialBlend = 1f;
+      source.rolloffMode = AudioRolloffMode.Linear;
+      source.minDistance = 6f;
+      source.maxDistance = soundMaxDistance;
+      source.dopplerLevel = 0f;
+    }
+
     public void CarSounds(){
 
       if(useSounds){
@@ -432,6 +452,8 @@ public class PrometeoCarController : MonoBehaviour
           if(carEngineSound != null){
             float engineSoundPitch = initialCarEngineSoundPitch + (Mathf.Abs(carRigidbody.linearVelocity.magnitude) / 25f);
             carEngineSound.pitch = engineSoundPitch;
+            float loudness = Mathf.SmoothStep(0f, 1f, Mathf.Abs(carSpeed) / engineSoundFullVolumeSpeed);
+            carEngineSound.volume = Mathf.MoveTowards(carEngineSound.volume, initialCarEngineSoundVolume * loudness, initialCarEngineSoundVolume * 0.25f);
           }
           if((isDrifting) || (isTractionLocked && Mathf.Abs(carSpeed) > 12f)){
             if(!tireScreechSound.isPlaying){

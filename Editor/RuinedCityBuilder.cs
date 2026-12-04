@@ -1309,10 +1309,17 @@ public static class RuinedCityBuilder
     // ------------------------------------------------------------------ машины, камера, NavMesh
 
     // Машины из моделей Meshy (MeshyCarBuilder) - соперники на арене. Добавляются, если их ещё нет.
+    // Машины, убранные из игры: их экземпляры удаляются из сцены при пересборке.
+    public static readonly string[] RemovedCars = { "RampCar" };
+
     static void EnsureMeshyCars()
     {
         var existing = new HashSet<string>();
         foreach(PrometeoCarController car in Object.FindObjectsByType<PrometeoCarController>(FindObjectsInactive.Include)){
+            if(System.Array.IndexOf(RemovedCars, car.name) >= 0){
+                Object.DestroyImmediate(car.gameObject);
+                continue;
+            }
             existing.Add(car.name);
         }
         foreach(MeshyCarBuilder.CarDef def in MeshyCarBuilder.Cars){

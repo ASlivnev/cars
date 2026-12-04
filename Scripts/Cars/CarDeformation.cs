@@ -70,6 +70,7 @@ public class CarDeformation : MonoBehaviour
     void OnCollisionEnter(Collision collision)
     {
         if(mesh == null) return;
+        if(RampSurface.IsRamp(collision)) return; // заезд на трамплин - не удар, вмятин нет
 
         float impactSpeed = collision.relativeVelocity.magnitude;
         if(impactSpeed < minImpactSpeed) return;

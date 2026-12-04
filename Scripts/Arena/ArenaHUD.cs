@@ -97,6 +97,7 @@ public class ArenaHUD : MonoBehaviour
     TMP_Text deathCountdown;
     GameObject leaderboardScreen;
     GameObject selectionScreen;
+    CanvasScaler hudScaler;
     RectTransform playerRow;
     RectTransform scoreboard;
     RectTransform toastRoot;
@@ -124,6 +125,7 @@ public class ArenaHUD : MonoBehaviour
         BuildCanvas();
         BuildEndScreens();
         EnsureEventSystem();
+        if(GetComponent<ArenaMusic>() == null) gameObject.AddComponent<ArenaMusic>();
 
         // GameManager сам выключит эти экраны в своём Start() и включит в конце матча.
         gameManager = FindAnyObjectByType<GameManager>();
@@ -162,6 +164,8 @@ public class ArenaHUD : MonoBehaviour
     {
         if(selectionScreen != null) Destroy(selectionScreen);
         selectionScreen = null;
+        if(previewStage != null) Destroy(previewStage.gameObject);
+        canvasRect.GetComponent<Canvas>().enabled = true;
         BuildPlayerUI(selected);
     }
 
@@ -194,74 +198,252 @@ public class ArenaHUD : MonoBehaviour
         BuildWeaponSlots();
     }
 
-    // Стартовый экран: карточка на каждую машину арены (имя, прочность, скорость). Игра стоит на
-    // паузе (Time.timeScale = 0), UI при этом работает - EventSystem использует unscaled time.
+    // ------------------------------------------------------------------ выбор машины
+    // Стартовый экран - слайдер: 3D-модель машины на подиуме (CarPreviewStage), стрелки по бокам,
+    // характеристики и кнопка "В БОЙ". Игра стоит на паузе (Time.timeScale = 0), UI работает -
+    // EventSystem и вся анимация экрана идут по unscaled time.
+    // Управление: стрелки/A,D - листать, Enter/Space - выбрать, мышь - крутить модель.
+
+    class StatBar
+    {
+        public RectTransform fill;
+        public TMP_Text value;
+        public float shown;
+        public float max;
+    }
+
+    readonly List<PrometeoCarController> selectionCars = new List<PrometeoCarController>();
+    int selectionIndex;
+    CarPreviewStage previewStage;
+    TMP_Text selectionName, selectionCounter, selectionSpecial;
+    StatBar healthStat, speedStat, massStat;
+    readonly List<Image> selectionDots = new List<Image>();
+    RectTransform selectionNameRoot;
+    float selectionPulse;
+    RectTransform selectionCanvasRect, selectionContent;
+    static readonly Vector2 SelectionLayout = new Vector2(1600f, 1080f);
+
+    // Макет целиком вписывается в текущий размер canvas (масштаб по меньшей стороне).
+    void FitSelectionContent()
+    {
+        Vector2 size = selectionCanvasRect.rect.size;
+        if(size.x <= 0f || size.y <= 0f) return;
+        float scale = Mathf.Min(size.x / SelectionLayout.x, size.y / SelectionLayout.y);
+        selectionContent.localScale = Vector3.one * scale;
+    }
+
     void BuildSelectionScreen()
     {
-        var cars = new List<PrometeoCarController>();
         foreach(PrometeoCarController car in PrometeoCarController.AllCars){
-            if(car != null) cars.Add(car);
+            if(car != null) selectionCars.Add(car);
         }
-        cars.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
+        selectionCars.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
+        // По умолчанию - машина, которая была игроком в сцене.
+        selectionIndex = Mathf.Max(0, selectionCars.FindIndex(c => c.GetComponent<CarRole>()?.isPlayer == true));
 
-        const int columns = 4;
-        const float cellW = 250f, cellH = 96f, gap = 16f;
-        int rows = (cars.Count + columns - 1) / columns;
-        float gridW = columns * cellW + (columns - 1) * gap;
+        // Свой Canvas поверх всего; игровой HUD на время выбора скрыт (включает OnPlayerSelected).
+        var canvasGo = new GameObject("Car Selection", typeof(RectTransform));
+        canvasGo.transform.SetParent(transform, false);
+        Canvas canvas = canvasGo.AddComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 50;
+        CanvasScaler scaler = canvasGo.AddComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.matchWidthOrHeight = 0.5f;
+        canvasGo.AddComponent<GraphicRaycaster>();
+        canvasRect.GetComponent<Canvas>().enabled = false;
+        selectionCanvasRect = (RectTransform)canvasGo.transform;
 
-        RectTransform root = NewRect("Car Selection", canvasRect, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-        Stretch(root);
         // Затемнение ловит клики, чтобы они не уходили в HUD под ним.
-        Image dim = Img("Dim", root, null, new Color(0.02f, 0.03f, 0.05f, 0.9f));
+        Image dim = Img("Dim", selectionCanvasRect, null, new Color(0.02f, 0.025f, 0.035f, 1f));
         dim.raycastTarget = true;
         Stretch(dim.rectTransform);
 
-        RectTransform card = Panel("Card", root, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(gridW + 80f, 190f + rows * (cellH + gap) + 30f));
+        // Весь экран свёрстан в макете SelectionLayout и целиком вписывается в окно любой формы
+        // (UpdateSelection): ничего не налезает друг на друга ни в 16:9, ни в 4:3, ни в узком окне.
+        RectTransform root = NewRect("Content", selectionCanvasRect, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, SelectionLayout);
+        selectionContent = root;
+        FitSelectionContent();
 
-        TMP_Text title = Txt("Title", card, "ВЫБЕРИТЕ МАШИНУ", 64, AccentColor, TextAlignmentOptions.Center, numberFontAsset);
-        Place(title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -28f), new Vector2(gridW, 90f));
-        title.characterSpacing = 6f;
+        TMP_Text title = Txt("Title", root, "ВЫБЕРИТЕ МАШИНУ", 58, AccentColor, TextAlignmentOptions.Center, numberFontAsset);
+        Place(title.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 490f), new Vector2(1200f, 80f));
+        title.characterSpacing = 8f;
         if(numberFontAsset == null) title.fontStyle = FontStyles.Bold;
-        TMP_Text subtitle = Txt("Subtitle", card, "Раунд начнётся сразу после выбора", 22, DimTextColor, TextAlignmentOptions.Center);
-        Place(subtitle.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -122f), new Vector2(gridW, 30f));
 
-        for(int i = 0; i < cars.Count; i++){
-            PrometeoCarController car = cars[i];
-            int col = i % columns, row = i / columns;
-            // Неполный последний ряд центрируется.
-            int inRow = Mathf.Min(columns, cars.Count - row * columns);
-            float rowW = inRow * cellW + (inRow - 1) * gap;
-            float x = -rowW * 0.5f + col * (cellW + gap) + cellW * 0.5f;
-            float y = -180f - row * (cellH + gap);
+        // Окно с моделью.
+        const float viewW = 1040f, viewH = 520f, viewY = 170f;
+        previewStage = CarPreviewStage.Create(1600, 800);
+        RectTransform frame = Panel("Preview Frame", root, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, viewY), new Vector2(viewW + 12f, viewH + 12f));
+        RawImage view = new GameObject("Preview", typeof(RectTransform)).AddComponent<RawImage>();
+        view.rectTransform.SetParent(frame, false);
+        Stretch(view.rectTransform, 6f);
+        view.texture = previewStage.Texture;
+        view.raycastTarget = true;
+        view.gameObject.AddComponent<CarPreviewDrag>().stage = previewStage;
 
-            Image buttonImage = Img("Car " + car.name, card, RoundedSprite(), Color.white);
-            buttonImage.raycastTarget = true; // Img() выключает raycast - без него кнопка не кликается
-            RectTransform button = buttonImage.rectTransform;
-            Place(button, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(x, y), new Vector2(cellW, cellH));
+        RectTransform accent = Img("Accent", frame, RoundedSprite(), AccentColor).rectTransform;
+        accent.anchorMin = new Vector2(0f, 0f);
+        accent.anchorMax = new Vector2(1f, 0f);
+        accent.pivot = new Vector2(0.5f, 1f);
+        accent.offsetMin = new Vector2(60f, -4f);
+        accent.offsetMax = new Vector2(-60f, 2f);
 
-            Button btn = button.gameObject.AddComponent<Button>();
-            btn.targetGraphic = buttonImage;
-            ColorBlock colors = btn.colors;
-            colors.normalColor = new Color(1f, 1f, 1f, 0.08f);
-            colors.highlightedColor = new Color(AccentColor.r, AccentColor.g, AccentColor.b, 0.45f);
-            colors.selectedColor = colors.highlightedColor;
-            colors.pressedColor = new Color(AccentColor.r, AccentColor.g, AccentColor.b, 0.85f);
-            btn.colors = colors;
-            PrometeoCarController choice = car;
-            btn.onClick.AddListener(() => { if(ArenaRound.Instance != null) ArenaRound.Instance.SelectPlayer(choice); });
+        ArrowButton("Prev", root, -1, new Vector2(-viewW * 0.5f - 80f, viewY));
+        ArrowButton("Next", root, +1, new Vector2(viewW * 0.5f + 80f, viewY));
 
-            TMP_Text name = Txt("Name", button, car.name, 26, Color.white, TextAlignmentOptions.Center);
-            Place(name.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -14f), new Vector2(cellW - 20f, 34f));
-            name.fontStyle = FontStyles.Bold;
+        // Имя, номер, особенность.
+        selectionNameRoot = NewRect("Name Root", root, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -140f), new Vector2(900f, 70f));
+        selectionName = Txt("Name", selectionNameRoot, "", 64, Color.white, TextAlignmentOptions.Center, numberFontAsset);
+        Stretch(selectionName.rectTransform);
+        selectionName.characterSpacing = 6f;
+        if(numberFontAsset == null) selectionName.fontStyle = FontStyles.Bold;
+        selectionCounter = Txt("Counter", root, "", 18, DimTextColor, TextAlignmentOptions.Center);
+        Place(selectionCounter.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -188f), new Vector2(300f, 24f));
+        selectionCounter.characterSpacing = 4f;
+        selectionSpecial = Txt("Special", root, "", 18, new Color(1f, 0.4f, 0.3f), TextAlignmentOptions.Center);
+        Place(selectionSpecial.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -218f), new Vector2(1100f, 26f));
+        selectionSpecial.fontStyle = FontStyles.Bold;
+        selectionSpecial.characterSpacing = 2f;
 
-            CarHealth health = car.GetComponent<CarHealth>();
-            string stats = (health != null ? "ПРОЧНОСТЬ " + Mathf.RoundToInt(health.maxHealth) + "   " : "") + "СКОРОСТЬ " + Mathf.RoundToInt(car.GetMaxSpeed());
-            TMP_Text info = Txt("Stats", button, stats, 15, DimTextColor, TextAlignmentOptions.Center);
-            Place(info.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 16f), new Vector2(cellW - 20f, 22f));
-            info.characterSpacing = 2f;
+        // Характеристики - относительно лучшей машины арены.
+        float maxHealth = 1f, maxSpeed = 1f, maxMass = 1f;
+        foreach(PrometeoCarController car in selectionCars){
+            CarHealth h = car.GetComponent<CarHealth>();
+            Rigidbody rb = car.GetComponent<Rigidbody>();
+            if(h != null) maxHealth = Mathf.Max(maxHealth, h.maxHealth);
+            maxSpeed = Mathf.Max(maxSpeed, car.GetMaxSpeed());
+            if(rb != null) maxMass = Mathf.Max(maxMass, rb.mass);
+        }
+        healthStat = StatRow(root, "ПРОЧНОСТЬ", new Color(0.35f, 0.95f, 0.45f), -258f, maxHealth);
+        speedStat = StatRow(root, "СКОРОСТЬ", new Color(0.3f, 0.75f, 1f), -292f, maxSpeed);
+        massStat = StatRow(root, "МАССА", AccentColor, -326f, maxMass);
+
+        // Точки-индикатор.
+        const float dotGap = 22f;
+        for(int i = 0; i < selectionCars.Count; i++){
+            Image dot = Img("Dot " + i, root, CircleSprite(), Color.white);
+            Place(dot.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2((i - (selectionCars.Count - 1) * 0.5f) * dotGap, -366f), new Vector2(10f, 10f));
+            selectionDots.Add(dot);
         }
 
-        selectionScreen = root.gameObject;
+        // Кнопка старта.
+        Image goImage = Img("Go Button", root, RoundedSprite(), Color.white);
+        goImage.raycastTarget = true;
+        Place(goImage.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -428f), new Vector2(360f, 72f));
+        Button goButton = goImage.gameObject.AddComponent<Button>();
+        goButton.targetGraphic = goImage;
+        ColorBlock colors = goButton.colors;
+        colors.normalColor = AccentColor;
+        colors.highlightedColor = Color.Lerp(AccentColor, Color.white, 0.35f);
+        colors.selectedColor = AccentColor;
+        colors.pressedColor = Color.Lerp(AccentColor, Color.black, 0.25f);
+        goButton.colors = colors;
+        goButton.onClick.AddListener(ConfirmSelection);
+        TMP_Text goLabel = Txt("Label", goImage.rectTransform, "В БОЙ", 34, new Color(0.08f, 0.08f, 0.1f), TextAlignmentOptions.Center);
+        Stretch(goLabel.rectTransform);
+        goLabel.fontStyle = FontStyles.Bold;
+        goLabel.characterSpacing = 8f;
+
+        TMP_Text hint = Txt("Hint", root, "← →  ВЫБОР     ENTER  В БОЙ     МЫШЬ  ПОВЕРНУТЬ     M  МУЗЫКА", 15, DimTextColor, TextAlignmentOptions.Center);
+        Place(hint.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -500f), new Vector2(1200f, 22f));
+        hint.characterSpacing = 3f;
+
+        selectionScreen = canvasGo;
+        ShowSelected(0);
+    }
+
+    void ArrowButton(string objectName, RectTransform parent, int direction, Vector2 position)
+    {
+        Image bg = Img(objectName, parent, CircleSprite(), Color.white);
+        bg.raycastTarget = true;
+        Place(bg.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), position, new Vector2(84f, 84f));
+        Button btn = bg.gameObject.AddComponent<Button>();
+        btn.targetGraphic = bg;
+        ColorBlock colors = btn.colors;
+        colors.normalColor = new Color(1f, 1f, 1f, 0.08f);
+        colors.highlightedColor = new Color(AccentColor.r, AccentColor.g, AccentColor.b, 0.5f);
+        colors.selectedColor = colors.normalColor;
+        colors.pressedColor = new Color(AccentColor.r, AccentColor.g, AccentColor.b, 0.9f);
+        btn.colors = colors;
+        // Снимаем выделение: иначе Enter/Space сначала "нажали" бы выделенную стрелку
+        // (EventSystem Submit) и выбор уехал бы на соседнюю машину.
+        btn.onClick.AddListener(() => { ShowSelected(direction); EventSystem.current?.SetSelectedGameObject(null); });
+
+        Image arrow = Img("Arrow", bg.rectTransform, TriangleSprite(), Color.white);
+        Place(arrow.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(direction * 3f, 0f), new Vector2(30f, 34f));
+        arrow.rectTransform.localEulerAngles = new Vector3(0f, 0f, direction > 0 ? -90f : 90f);
+    }
+
+    StatBar StatRow(RectTransform parent, string label, Color color, float y, float max)
+    {
+        RectTransform row = NewRect("Stat " + label, parent, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, y), new Vector2(620f, 26f));
+        TMP_Text name = Txt("Label", row, label, 16, DimTextColor, TextAlignmentOptions.Left);
+        Place(name.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(150f, 26f));
+        name.characterSpacing = 4f;
+
+        RectTransform barBg = Img("Bar", row, RoundedSprite(), new Color(1f, 1f, 1f, 0.08f)).rectTransform;
+        Place(barBg, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(160f, 0f), new Vector2(380f, 12f));
+        RectTransform fill = Img("Fill", barBg, RoundedSprite(), color).rectTransform;
+        Stretch(fill);
+        fill.anchorMax = new Vector2(0f, 1f);
+
+        TMP_Text value = Txt("Value", row, "", 24, Color.white, TextAlignmentOptions.Right, numberFontAsset);
+        Place(value.rectTransform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), Vector2.zero, new Vector2(70f, 30f));
+        return new StatBar{ fill = fill, value = value, max = max };
+    }
+
+    // direction: -1/+1 - пролистать, 0 - показать текущую без анимации.
+    void ShowSelected(int direction)
+    {
+        if(selectionCars.Count == 0) return;
+        selectionIndex = (selectionIndex + direction + selectionCars.Count) % selectionCars.Count;
+        PrometeoCarController car = selectionCars[selectionIndex];
+        previewStage.Show(car, direction);
+
+        selectionName.text = car.name.ToUpper();
+        selectionCounter.text = (selectionIndex + 1) + " / " + selectionCars.Count;
+        selectionSpecial.text = car.GetComponent<KamikazeCar>() != null ? "ОСОБАЯ МАШИНА: ТАРАН-ПОДРЫВ — 50% ПРОЧНОСТИ ЦЕЛИ, САМ ГИБНЕТ" : "";
+
+        CarHealth health = car.GetComponent<CarHealth>();
+        Rigidbody rb = car.GetComponent<Rigidbody>();
+        healthStat.value.text = health != null ? Mathf.RoundToInt(health.maxHealth).ToString() : "-";
+        speedStat.value.text = car.GetMaxSpeed().ToString();
+        massStat.value.text = rb != null ? Mathf.RoundToInt(rb.mass).ToString() : "-";
+        healthStat.shown = health != null ? health.maxHealth / healthStat.max : 0f;
+        speedStat.shown = car.GetMaxSpeed() / speedStat.max;
+        massStat.shown = rb != null ? rb.mass / massStat.max : 0f;
+
+        for(int i = 0; i < selectionDots.Count; i++){
+            selectionDots[i].color = i == selectionIndex ? AccentColor : new Color(1f, 1f, 1f, 0.2f);
+            selectionDots[i].rectTransform.sizeDelta = Vector2.one * (i == selectionIndex ? 14f : 10f);
+        }
+        selectionPulse = 1f;
+    }
+
+    void ConfirmSelection()
+    {
+        if(ArenaRound.Instance != null && selectionCars.Count > 0) ArenaRound.Instance.SelectPlayer(selectionCars[selectionIndex]);
+    }
+
+    void UpdateSelection()
+    {
+        if(Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.D)) ShowSelected(+1);
+        if(Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.A)) ShowSelected(-1);
+        if(Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Space)){
+            ConfirmSelection();
+            return;
+        }
+
+        FitSelectionContent();
+        float dt = Time.unscaledDeltaTime;
+        float k = 1f - Mathf.Exp(-dt * 10f);
+        foreach(StatBar bar in new[]{ healthStat, speedStat, massStat }){
+            float x = Mathf.Lerp(bar.fill.anchorMax.x, Mathf.Clamp01(bar.shown), k);
+            bar.fill.anchorMax = new Vector2(x, 1f);
+        }
+        selectionPulse = Mathf.MoveTowards(selectionPulse, 0f, dt * 4f);
+        selectionNameRoot.localScale = Vector3.one * (1f + 0.08f * selectionPulse);
     }
 
     void BuildCanvas()
@@ -275,6 +457,7 @@ public class ArenaHUD : MonoBehaviour
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1920f, 1080f);
         scaler.matchWidthOrHeight = 0.5f;
+        hudScaler = scaler;
         canvasGo.AddComponent<GraphicRaycaster>();
         canvasRect = (RectTransform)canvasGo.transform;
 
@@ -545,8 +728,15 @@ public class ArenaHUD : MonoBehaviour
 
     void Update()
     {
-        // Пока идёт выбор машины, игрока ещё нет - обновлять нечего.
-        if(selectionScreen != null) return;
+        // Адаптивный масштаб: окно уже 16:9 - масштабируем по ширине (панели по углам не наезжают
+        // друг на друга), шире - по высоте (ничего не уезжает за верх/низ).
+        if(hudScaler != null) hudScaler.matchWidthOrHeight = (float)Screen.width / Mathf.Max(1, Screen.height) >= 16f / 9f ? 1f : 0f;
+
+        // Пока идёт выбор машины, игрока ещё нет - работает только экран выбора.
+        if(selectionScreen != null){
+            UpdateSelection();
+            return;
+        }
         if(cam == null) cam = Camera.main;
 
         UpdateHealth();

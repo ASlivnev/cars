@@ -29,6 +29,7 @@ public static class MeshyCarBuilder
         public float colliderWidth;     // ширина коллайдера кузова, 0 - по габаритам (у самолёта - только фюзеляж)
         public bool gunsOnWings;        // пулемёты под крыльями, а не на передних крыльях машины
         public bool kamikaze;           // добавить KamikazeCar - уникальная механика самолёта
+        public float rearRamp;          // >0 - на корме трамплин (RampLauncher) длиной в эту долю машины
     }
 
     public static readonly CarDef[] Cars = {
@@ -36,6 +37,7 @@ public static class MeshyCarBuilder
         new CarDef{ name = "Bukhanka", donor = "TruckCar", length = 4.4f },
         new CarDef{ name = "Zaporozhets", donor = "SmallCar", length = 3.7f },
         new CarDef{ name = "Kamikaze", donor = "SportCar", length = 5.5f, autoOrient = false, colliderWidth = 1.6f, gunsOnWings = true, kamikaze = true },
+        new CarDef{ name = "Rampage", donor = "TruckCar", length = 6.2f, rearRamp = 0.36f },
     };
 
     [MenuItem("Tools/Arena/Build Meshy Cars")]
@@ -245,6 +247,8 @@ public static class MeshyCarBuilder
 
         FitGunsAndMines(car, bodyMesh, offset, def.gunsOnWings);
 
+        if(def.rearRamp > 0f) BuildRearRamp(def, car, bodyCollider, bodyMesh, offset, colliders[2]);
+
         if(def.kamikaze && car.GetComponent<KamikazeCar>() == null){
             car.AddComponent<KamikazeCar>();
         }
@@ -253,6 +257,79 @@ public static class MeshyCarBuilder
         Object.DestroyImmediate(car);
         Debug.Log($"MeshyCarBuilder: {def.name} собран (донор {def.donor}, колёс выделено {realWheels}{(def.kamikaze ? ", пропеллер " + (propeller != null ? "выделен" : "не найден") : "")})");
         return prefab;
+    }
+
+    // ------------------------------------------------------------------ трамплин
+
+    // Задняя часть машины (доля def.rearRamp длины) - выпуклый клин от самой земли за кормой до
+    // верха рампы модели. Коробка кузова укорачивается до кабины: сзади машину "держит" только
+    // клин, поэтому таранящий въезжает на него, а не упирается в коробку. Поверхность скользкая,
+    // подброс делает RampLauncher, урон от заезда не считается (RampSurface).
+    static void BuildRearRamp(CarDef def, GameObject car, BoxCollider bodyCollider, Mesh bodyMesh, Vector3 offset, WheelCollider rearWheel)
+    {
+        Bounds mb = bodyMesh.bounds;
+        float rampFrontZ = mb.min.z + mb.size.z * def.rearRamp;
+
+        // Кузов - от верха рампы вперёд.
+        Vector3 c = bodyCollider.center, size = bodyCollider.size;
+        float frontZ = c.z + size.z * 0.5f;
+        size.z = frontZ - rampFrontZ;
+        c.z = (frontZ + rampFrontZ) * 0.5f;
+        bodyCollider.center = c;
+        bodyCollider.size = size;
+
+        // Высота верха рампы - по самой модели в полосе у её переднего края (без багажника на крыше).
+        var heights = new List<float>();
+        foreach(Vector3 v in bodyMesh.vertices){
+            if(v.z > rampFrontZ - 0.5f && v.z < rampFrontZ && Mathf.Abs(v.x - mb.center.x) < mb.size.x * 0.4f) heights.Add(v.y);
+        }
+        heights.Sort();
+        float topBody = heights.Count > 0 ? heights[(int)(heights.Count * 0.9f)] : mb.max.y * 0.8f;
+
+        // Всё дальше - в осях машины (body сдвинут на offset).
+        float ground = RestWheelCenter(rearWheel, car.transform).y - rearWheel.radius;
+        float z0 = mb.min.z + offset.z - 0.15f;        // нижняя кромка - чуть за кормой
+        float z1 = rampFrontZ + offset.z;
+        float y0 = ground + 0.06f;
+        float y1 = Mathf.Max(topBody + offset.y, ground + 0.8f);
+        float yb = Mathf.Min(y1 - 0.25f, ground + 0.55f);  // низ клина у кабины
+        float hw = mb.size.x * 0.47f;
+
+        var verts = new[]{
+            new Vector3(-hw, y0, z0), new Vector3(hw, y0, z0),
+            new Vector3(-hw, y1, z1), new Vector3(hw, y1, z1),
+            new Vector3(-hw, yb, z1), new Vector3(hw, yb, z1),
+        };
+        var mesh = new Mesh{ name = def.name + "_Ramp", vertices = verts };
+        mesh.SetTriangles(new[]{ 0, 2, 1, 1, 2, 3,  0, 1, 4, 1, 5, 4,  2, 4, 3, 3, 4, 5,  0, 4, 2,  1, 3, 5 }, 0);
+        mesh.RecalculateBounds();
+        mesh.RecalculateNormals();
+        string meshPath = GeneratedDir + "/" + mesh.name + ".asset";
+        Mesh existing = AssetDatabase.LoadAssetAtPath<Mesh>(meshPath);
+        if(existing == null) AssetDatabase.CreateAsset(mesh, meshPath);
+        else { EditorUtility.CopySerialized(mesh, existing); Object.DestroyImmediate(mesh); mesh = existing; }
+
+        string matPath = GeneratedDir + "/RampSlick.physicMaterial";
+        PhysicsMaterial slick = AssetDatabase.LoadAssetAtPath<PhysicsMaterial>(matPath);
+        if(slick == null){
+            slick = new PhysicsMaterial("RampSlick"){
+                dynamicFriction = 0f, staticFriction = 0f, bounciness = 0f,
+                frictionCombine = PhysicsMaterialCombine.Minimum, bounceCombine = PhysicsMaterialCombine.Minimum,
+            };
+            AssetDatabase.CreateAsset(slick, matPath);
+        }
+
+        var ramp = new GameObject("Ramp");
+        ramp.layer = car.layer;
+        ramp.transform.SetParent(car.transform, false);
+        var col = ramp.AddComponent<MeshCollider>();
+        col.sharedMesh = mesh;
+        col.convex = true;
+        col.sharedMaterial = slick;
+        ramp.AddComponent<RampSurface>();
+        RampLauncher launcher = car.GetComponent<RampLauncher>();
+        if(launcher == null) launcher = car.AddComponent<RampLauncher>();
+        launcher.rampCollider = col;
     }
 
     // ------------------------------------------------------------------ анализ меша
