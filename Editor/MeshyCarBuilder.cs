@@ -32,6 +32,7 @@ public static class MeshyCarBuilder
         public System.Type ability;     // особая способность (CarAbility): магнит, лёд...
         public bool toxic;              // ядовитое облако (ToxicAura): соседи заражаются
         public bool turretGun;          // один пулемёт в башне (на верху модели) с наводкой (TurretGunAim)
+        public bool removeTurretBarrel; // вырезать из модели ствол пушки башни (там стоит пулемёт)
         public bool keepGunPlacement;   // пулемёты расставлены вручную в префабе - пересборка их не двигает
         public bool vampire;            // вампиризм (VampireDrain): часть нанесённого урона лечит
         public bool spikedRear;         // колючая корма (SpikedRear): таранящий сзади сам получает урон
@@ -62,7 +63,7 @@ public static class MeshyCarBuilder
         new CarDef{ name = "Frosty", donor = LadaDonor, length = 4.8f, ability = typeof(IceTrailAbility) },
         new CarDef{ name = "Vampulance", donor = TruckDonor, length = 4.5f, ability = typeof(SirenAbility), vampire = true },
         new CarDef{ name = "Stinker", donor = TruckDonor, length = 6.0f, toxic = true },
-        new CarDef{ name = "Bronevik", donor = TruckDonor, length = 5.8f, turretGun = true },
+        new CarDef{ name = "Bronevik", donor = TruckDonor, length = 5.8f, turretGun = true, removeTurretBarrel = true, keepGunPlacement = true },
     };
 
     [MenuItem("Tools/Arena/Build Meshy Cars")]
@@ -154,6 +155,11 @@ public static class MeshyCarBuilder
         }
 
         if(propeller != null) cutTriangles.UnionWith(propeller.triangles);
+        if(def.removeTurretBarrel){
+            int removed = 0;
+            foreach(Island barrel in FindTurretBarrel(islands, all)){ cutTriangles.UnionWith(barrel.triangles); removed++; }
+            Debug.Log($"MeshyCarBuilder: {def.name} - деталей ствола башни вырезано: {removed}");
+        }
 
         // --- донор
         // Ручная расстановка пулемётов из текущего префаба - вернём её после пересборки.
@@ -286,7 +292,9 @@ public static class MeshyCarBuilder
         float ground = RestWheelCenter(colliders[2], car.transform).y - colliders[2].radius;
         FitGunsAndMines(car, bodyMesh, offset, def.gunsOnWings, ground, ground + frontRadius * 2f);
         if(manualGuns != null) ApplyGunPlacement(car, manualGuns);
-        if(def.turretGun) PlaceTurretGun(car, bodyMesh, offset);
+        // Пулемёт в башне: при ручной расстановке (keepGunPlacement) не двигаем - только убираем
+        // второй ствол и вешаем наводку.
+        if(def.turretGun) PlaceTurretGun(car, bodyMesh, offset, manualGuns == null);
 
         if(def.ability != null && car.GetComponent(def.ability) == null) car.AddComponent(def.ability);
         if(def.spikedRear && car.GetComponent<SpikedRear>() == null) car.AddComponent<SpikedRear>();
@@ -308,7 +316,7 @@ public static class MeshyCarBuilder
     // Башня - верх модели: 97-й процентиль высоты (антенна выше и тоньше - в счёт не идёт), её
     // центр и передний край - по вершинам в верхних 0.3 м. Левый ствол ставится в башню дулом
     // вперёд и получает наводку, правый убирается.
-    static void PlaceTurretGun(GameObject car, Mesh body, Vector3 offset)
+    static void PlaceTurretGun(GameObject car, Mesh body, Vector3 offset, bool move)
     {
         Vector3[] vertices = body.vertices;
         var ys = new List<float>(vertices.Length);
@@ -333,14 +341,44 @@ public static class MeshyCarBuilder
         CarMachineGuns guns = car.GetComponent<CarMachineGuns>();
         if(left == null) return;
 
-        Bounds gunBounds = GunBounds(left.GetComponent<MeshFilter>());
-        Vector3 gunLocal = car.transform.InverseTransformPoint(gunBounds.center);
-        Vector3 target = new Vector3(center.x, top - 0.12f, frontZ + 0.15f - gunBounds.extents.z);
-        left.position += car.transform.TransformVector(target - gunLocal);
+        if(move){
+            Bounds gunBounds = GunBounds(left.GetComponent<MeshFilter>());
+            Vector3 gunLocal = car.transform.InverseTransformPoint(gunBounds.center);
+            Vector3 target = new Vector3(center.x, top - 0.12f, frontZ + 0.15f - gunBounds.extents.z);
+            left.position += car.transform.TransformVector(target - gunLocal);
+        }
         if(left.GetComponent<TurretGunAim>() == null) left.gameObject.AddComponent<TurretGunAim>();
 
         if(right != null) right.gameObject.SetActive(false);
         if(guns != null) guns.rightGunPoint = null;
+    }
+
+    // Ствол пушки башни - длинные тонкие детали вдоль машины в верхней части модели (антенна
+    // тоже тонкая, но вертикальная - не подходит). Модель Meshy разбита на отдельные детали, ствол
+    // обычно - одна-две из них (труба, дульный тормоз).
+    static List<Island> FindTurretBarrel(List<Island> islands, Bounds all)
+    {
+        var result = new List<Island>();
+        foreach(Island island in islands){
+            Bounds b = island.bounds;
+            bool high = b.min.y > all.min.y + all.size.y * 0.55f;
+            float thick = Mathf.Max(b.size.x, b.size.y);
+            bool alongCar = b.size.z > thick * 3f && b.size.z > all.size.z * 0.06f;
+            bool forward = b.center.z > all.center.z - all.size.z * 0.1f;
+            if(high && alongCar && forward) result.Add(island);
+        }
+        // Дульный тормоз, кольца - мелкие детали на самом стволе.
+        var extra = new List<Island>();
+        foreach(Island barrel in result){
+            Bounds region = barrel.bounds;
+            region.Expand(new Vector3(0.02f, 0.02f, 0.02f) * all.size.y);
+            foreach(Island island in islands){
+                if(result.Contains(island) || extra.Contains(island)) continue;
+                if(region.Contains(island.bounds.min) && region.Contains(island.bounds.max)) extra.Add(island);
+            }
+        }
+        result.AddRange(extra);
+        return result;
     }
 
     // ------------------------------------------------------------------ ручная расстановка пулемётов
