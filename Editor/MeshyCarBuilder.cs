@@ -598,16 +598,17 @@ public static class MeshyCarBuilder
         if(role != null){
             foreach(GameObject gun in role.hideWhenMachineGunsDisabled){
                 if(gun == null) continue;
-                Renderer gunRenderer = gun.GetComponent<Renderer>();
-                if(gunRenderer == null) continue;
+                MeshFilter gunFilter = gun.GetComponent<MeshFilter>();
+                if(gunFilter == null || gunFilter.sharedMesh == null) continue;
+                Bounds gunBounds = GunBounds(gunFilter);
 
-                Vector3 gunLocal = car.transform.InverseTransformPoint(gunRenderer.bounds.center);
+                Vector3 gunLocal = car.transform.InverseTransformPoint(gunBounds.center);
                 float side = gunLocal.x >= 0f ? 1f : -1f;
-                float gunHalfHeight = gunRenderer.bounds.extents.y;
-                float gunHalfLength = gunRenderer.bounds.extents.z;
+                float gunHalfHeight = gunBounds.extents.y;
+                float gunHalfLength = gunBounds.extents.z;
 
                 if(onWings){
-                    PlaceUnderWing(car, gun, gunRenderer, vertices, offset, halfWidth, side);
+                    PlaceUnderWing(car, gun, gunBounds, vertices, offset, halfWidth, side);
                     continue;
                 }
 
@@ -647,7 +648,20 @@ public static class MeshyCarBuilder
 
     // Самолёт: ствол под крылом дальше стоек шасси, передним концом у передней кромки крыла. Стойки
     // и колёса шасси (низко над землёй) в расчёт высоты крыла не берутся.
-    static void PlaceUnderWing(GameObject car, GameObject gun, Renderer gunRenderer, Vector3[] vertices, Vector3 offset, float halfWidth, float side)
+    // Габариты ствола в мире - по мешу куба-держателя (его рендерер выключен: вместо куба виден
+    // GunModel из MachineGunBuilder, а у выключенного рендерера bounds пустые).
+    static Bounds GunBounds(MeshFilter filter)
+    {
+        Bounds local = filter.sharedMesh.bounds;
+        Bounds world = new Bounds(filter.transform.TransformPoint(local.center), Vector3.zero);
+        for(int i = 0; i < 8; i++){
+            Vector3 corner = local.center + Vector3.Scale(local.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
+            world.Encapsulate(filter.transform.TransformPoint(corner));
+        }
+        return world;
+    }
+
+    static void PlaceUnderWing(GameObject car, GameObject gun, Bounds gunBounds, Vector3[] vertices, Vector3 offset, float halfWidth, float side)
     {
         float minY = float.MaxValue, maxY = float.MinValue;
         foreach(Vector3 v in vertices){ minY = Mathf.Min(minY, v.y + offset.y); maxY = Mathf.Max(maxY, v.y + offset.y); }
@@ -666,8 +680,8 @@ public static class MeshyCarBuilder
         heights.Sort();
         float underside = heights[(int)((heights.Count - 1) * 0.1f)];
 
-        Vector3 gunLocal = car.transform.InverseTransformPoint(gunRenderer.bounds.center);
-        Vector3 target = new Vector3(side * halfWidth * 0.5f, underside - gunRenderer.bounds.extents.y, leadingEdge - gunRenderer.bounds.extents.z * 0.6f);
+        Vector3 gunLocal = car.transform.InverseTransformPoint(gunBounds.center);
+        Vector3 target = new Vector3(side * halfWidth * 0.5f, underside - gunBounds.extents.y, leadingEdge - gunBounds.extents.z * 0.6f);
         gun.transform.position += car.transform.TransformVector(target - gunLocal);
     }
 

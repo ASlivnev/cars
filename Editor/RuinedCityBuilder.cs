@@ -109,6 +109,7 @@ public static class RuinedCityBuilder
         BuildPrefabs();
         CarLoadoutFixer.FixAllPrefabs();
         MeshyCarBuilder.BuildAll();
+        MachineGunBuilder.ApplyToAllCars();
 
         var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
         CleanupScene();

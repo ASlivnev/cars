@@ -32,6 +32,8 @@ public class CarMachineGuns : MonoBehaviour
     const int damagePerBullet = 1;
 
     public int ammoLeft;
+    // Время последнего залпа - по нему крутятся стволы и вспыхивает дуло (GunBarrelSpin).
+    public float LastFireTime { get; private set; } = -10f;
 
     PrometeoCarController car;
     float fireTimer;
@@ -94,6 +96,7 @@ public class CarMachineGuns : MonoBehaviour
 
     void Fire()
     {
+        LastFireTime = Time.time;
         SpawnBullet(leftGunPoint);
         SpawnBullet(rightGunPoint);
 
