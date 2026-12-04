@@ -62,6 +62,15 @@ public class CarJumpBooster : MonoBehaviour
         }
     }
 
+    public int UsesLeft => usesLeft;
+
+    // Пополнение зарядов (бонус на карте), заодно включает прыжок, если он был выключен через CarRole.
+    public void AddUses(int amount)
+    {
+        usesLeft += amount;
+        enabled = true;
+    }
+
     // Публичный прыжок - на случай, если позже понадобится вызывать его из EnemyCarAI, как и
     // TryFire()/TryActivate()/TryDropMine() у остального вооружения.
     public void TryJump()

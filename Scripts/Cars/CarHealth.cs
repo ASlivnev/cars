@@ -214,6 +214,16 @@ public class CarHealth : MonoBehaviour
         }
     }
 
+    // Лечение (аптечка на карте). Возвращает, сколько здоровья реально восстановлено - при полном
+    // здоровье аптечка не тратится.
+    public float Heal(float amount)
+    {
+        if(isDead) return 0f;
+        float healed = Mathf.Min(amount, maxHealth - currentHealth);
+        currentHealth += healed;
+        return healed;
+    }
+
     void Die()
     {
         isDead = true;

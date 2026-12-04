@@ -52,6 +52,13 @@ public class CarMineDropper : MonoBehaviour
         }
     }
 
+    // Пополнение мин (бонус на карте), заодно включает мины, если они были выключены через CarRole.
+    public void AddMines(int amount)
+    {
+        minesLeft += amount;
+        enabled = true;
+    }
+
     // Публичная установка мины - используется и игроком (через Update() выше), и EnemyCarAI для
     // ботов. Сама проверяет, остались ли патроны мин и жива ли машина.
     public void TryDropMine()

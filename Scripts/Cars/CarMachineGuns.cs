@@ -57,6 +57,22 @@ public class CarMachineGuns : MonoBehaviour
         }
     }
 
+    // Пополнение патронов (бонус на карте). Если пулемёты на этой машине были выключены через
+    // CarRole, бонус их включает и снова показывает стволы.
+    public void AddAmmo(int amount)
+    {
+        ammoLeft += amount;
+        if(!enabled){
+            enabled = true;
+            CarRole role = GetComponent<CarRole>();
+            if(role != null){
+                foreach(GameObject obj in role.hideWhenMachineGunsDisabled){
+                    if(obj != null) obj.SetActive(true);
+                }
+            }
+        }
+    }
+
     // Публичный "спуск курка" на один кадр - используется и игроком (через Update() выше), и
     // EnemyCarAI для ботов. Сам разбирается, можно ли стрелять прямо сейчас (боеприпасы,
     // скорострельность), поэтому вызывающему достаточно звать этот метод, пока хочет стрелять,

@@ -45,6 +45,17 @@ public class CarNitro : MonoBehaviour
         }
     }
 
+    public int UsesLeft => usesLeft;
+    public bool IsBoosting => isBoosting;
+
+    // Пополнение зарядов (бонус на карте). Подобранный бонус заодно включает нитро, если на этой
+    // машине оно было выключено через CarRole.
+    public void AddUses(int amount)
+    {
+        usesLeft += amount;
+        enabled = true;
+    }
+
     // Публичный запуск форсажа - используется и игроком (через Update() выше), и EnemyCarAI для
     // ботов. Сам проверяет, можно ли активировать нитро прямо сейчас (уже не разгоняется,
     // машина жива, остались использования).

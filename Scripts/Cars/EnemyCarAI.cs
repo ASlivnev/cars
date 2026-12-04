@@ -42,6 +42,15 @@ public class EnemyCarAI : MonoBehaviour
     [Tooltip("На каком расстоянии (м) точка маршрута считается пройденной и AI переключается на следующую")]
     public float waypointReachDistance = 6f;
 
+    [Header("Бонусы на карте (ArenaPickup)")]
+    [Tooltip("Ниже этой доли здоровья AI бросает таран и едет к ближайшей аптечке")]
+    [Range(0f, 1f)]
+    public float healthSeekThreshold = 0.35f;
+    [Tooltip("В каком радиусе (м) AI ищет аптечку при низком здоровье")]
+    public float healthSeekRadius = 60f;
+    [Tooltip("Остальные бонусы AI подбирает по пути - если бонус ближе этого расстояния (м) и примерно впереди")]
+    public float grabNearbyRadius = 15f;
+
     [Header("Вождение в поворотах")]
     [Tooltip("Угол до цели (град.), выше которого AI дёргает ручник для резкого разворота")]
     public float sharpTurnAngle = 50f;
@@ -174,6 +183,8 @@ public class EnemyCarAI : MonoBehaviour
     float mineDropCooldownTimer;
 
     float jumpDodgeCooldownTimer;
+
+    CarHealth myHealth;
 
     NavMeshPath navPath;
     Vector3[] pathCorners = new Vector3[0];
@@ -340,7 +351,10 @@ public class EnemyCarAI : MonoBehaviour
     {
         UpdatePerceivedTarget();
 
-        Vector3 desiredDirection = GetNavigationPoint(perceivedTargetPoint) - transform.position;
+        ArenaPickup pickup = FindPickupToGrab();
+        Vector3 goal = pickup != null ? pickup.transform.position : perceivedTargetPoint;
+
+        Vector3 desiredDirection = GetNavigationPoint(goal) - transform.position;
         desiredDirection.y = 0f;
         desiredDirection = desiredDirection.sqrMagnitude > 0.01f ? desiredDirection.normalized : transform.forward;
 
@@ -352,6 +366,34 @@ public class EnemyCarAI : MonoBehaviour
         if(isReversing) return;
 
         DriveTowards(transform.position + finalDirection * 10f);
+    }
+
+    // При низком здоровье - ближайшая аптечка в healthSeekRadius; иначе любой бонус совсем рядом
+    // и впереди по курсу (за ним не надо разворачиваться). null - едем к цели как обычно.
+    ArenaPickup FindPickupToGrab()
+    {
+        if(ArenaPickup.Available.Count == 0) return null;
+
+        if(myHealth == null) myHealth = GetComponent<CarHealth>();
+        bool lowHealth = myHealth != null && myHealth.currentHealth / myHealth.maxHealth < healthSeekThreshold;
+
+        ArenaPickup best = null;
+        float bestDistance = float.MaxValue;
+        foreach(ArenaPickup pickup in ArenaPickup.Available){
+            Vector3 toPickup = pickup.transform.position - transform.position;
+            toPickup.y = 0f;
+            float distance = toPickup.magnitude;
+
+            bool wanted = lowHealth && pickup.type == ArenaPickup.PickupType.Health
+                ? distance < healthSeekRadius
+                : distance < grabNearbyRadius && Vector3.Angle(transform.forward, toPickup) < 50f;
+
+            if(wanted && distance < bestDistance){
+                bestDistance = distance;
+                best = pickup;
+            }
+        }
+        return best;
     }
 
     // Точка, к которой нужно рулить прямо сейчас. Если между AI и целью стоит здание, едем по

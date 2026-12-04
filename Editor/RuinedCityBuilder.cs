@@ -112,10 +112,12 @@ public static class RuinedCityBuilder
         BuildBlocks(city.transform);
         BuildOuterStrips(city.transform);
         BuildStreetProps(city.transform);
+        BuildPickups(city.transform);
         BuildSkyline(city.transform);
 
         PlaceCars();
         SetupCameraAndLighting();
+        SetupHUD();
         BakeNavMesh(city);
 
         EditorSceneManager.MarkSceneDirty(scene);
@@ -344,6 +346,190 @@ public static class RuinedCityBuilder
 
         BuildRampPrefab();
         BuildWallPrefab();
+        BuildPickupPrefabs();
+    }
+
+    // ------------------------------------------------------------------ бонусы
+
+    class PickupDef
+    {
+        public ArenaPickup.PickupType type;
+        public string model;
+        public float amount;
+        public float respawn;
+        public string sound;
+    }
+
+    static readonly PickupDef[] PickupDefs = {
+        new PickupDef{ type = ArenaPickup.PickupType.Health, model = "PickupHealth", amount = 0.4f, respawn = 30f, sound = "CarSpring" },
+        new PickupDef{ type = ArenaPickup.PickupType.Nitro, model = "PickupNitro", amount = 1f, respawn = 25f, sound = "CarNitro" },
+        new PickupDef{ type = ArenaPickup.PickupType.MachineGun, model = "PickupMachineGun", amount = 100f, respawn = 20f, sound = "CarGunShoot" },
+        new PickupDef{ type = ArenaPickup.PickupType.Mines, model = "PickupMines", amount = 2f, respawn = 25f, sound = "CarMineDrop" },
+        new PickupDef{ type = ArenaPickup.PickupType.Jump, model = "PickupJump", amount = 1f, respawn = 25f, sound = "CarSpring" },
+    };
+
+    // Бонус: триггер-сфера на слое Ignore Raycast, внутри - вращающаяся модель Meshy, под ней
+    // светящееся кольцо и точечный свет цвета бонуса.
+    static void BuildPickupPrefabs()
+    {
+        Texture2D glow = MakeGlowTexture();
+        foreach(PickupDef def in PickupDefs){
+            Color color = ArenaPickup.ColorOf(def.type);
+            string prefabName = "Pickup_" + def.type;
+
+            var root = new GameObject(prefabName);
+            var trigger = root.AddComponent<SphereCollider>();
+            trigger.isTrigger = true;
+            trigger.radius = 2.4f;
+            trigger.center = new Vector3(0f, 1f, 0f);
+
+            var visual = new GameObject("Visual").transform;
+            visual.SetParent(root.transform, false);
+            visual.localPosition = new Vector3(0f, 1.3f, 0f);
+
+            GameObject model = AssetDatabase.LoadAssetAtPath<GameObject>(ModelsDir + "/" + def.model + ".glb");
+            if(model != null){
+                var instance = (GameObject)PrefabUtility.InstantiatePrefab(model);
+                instance.transform.SetParent(visual, false);
+                Bounds b = RendererBounds(instance);
+                float scale = 1.7f / Mathf.Max(b.size.x, b.size.y, b.size.z);
+                instance.transform.localScale = Vector3.one * scale;
+                b = RendererBounds(instance);
+                instance.transform.position -= b.center - visual.position;
+                foreach(Renderer rend in instance.GetComponentsInChildren<Renderer>()){
+                    rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                }
+            }else{
+                Debug.LogWarning("RuinedCityBuilder: нет модели " + def.model + ".glb - бонус будет кубом");
+                GameObject cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                Object.DestroyImmediate(cube.GetComponent<Collider>());
+                cube.transform.SetParent(visual, false);
+                cube.GetComponent<Renderer>().sharedMaterial = MakeMaterial("PickupFallback_" + def.type, null, color, 0.5f);
+            }
+
+            GameObject ring = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            ring.name = "Glow";
+            Object.DestroyImmediate(ring.GetComponent<Collider>());
+            ring.transform.SetParent(root.transform, false);
+            ring.transform.localPosition = new Vector3(0f, 0.06f, 0f);
+            ring.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            ring.transform.localScale = Vector3.one * 4.5f;
+            Renderer ringRenderer = ring.GetComponent<Renderer>();
+            ringRenderer.sharedMaterial = MakeTransparentMaterial("PickupGlow_" + def.type, "Universal Render Pipeline/Unlit", glow, new Color(color.r, color.g, color.b, 0.85f), false);
+            ringRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+            var lightGo = new GameObject("Light");
+            lightGo.transform.SetParent(root.transform, false);
+            lightGo.transform.localPosition = new Vector3(0f, 1.6f, 0f);
+            Light light = lightGo.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.color = color;
+            light.range = 7f;
+            light.intensity = 4f;
+            light.shadows = LightShadows.None;
+
+            ArenaPickup pickup = root.AddComponent<ArenaPickup>();
+            pickup.type = def.type;
+            pickup.amount = def.amount;
+            pickup.respawnTime = def.respawn;
+            pickup.visual = visual;
+            pickup.pickupSound = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/" + def.sound + ".mp3");
+
+            SetLayerRecursively(root, 2); // Ignore Raycast
+            SavePrefab(root, prefabName);
+        }
+    }
+
+    // Мягкое светящееся кольцо под бонусом.
+    static Texture2D MakeGlowTexture()
+    {
+        const int size = 128;
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        for(int y = 0; y < size; y++){
+            for(int x = 0; x < size; x++){
+                float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(size * 0.5f, size * 0.5f)) / (size * 0.5f);
+                float ring = Mathf.Exp(-Mathf.Pow((d - 0.78f) / 0.08f, 2f));
+                float fill = Mathf.Clamp01(1f - d) * 0.35f;
+                tex.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.Clamp01(ring + fill) * (d < 1f ? 1f : 0f)));
+            }
+        }
+        tex.Apply();
+        string path = GeneratedDir + "/PickupGlow.png";
+        File.WriteAllBytes(path, tex.EncodeToPNG());
+        Object.DestroyImmediate(tex);
+        AssetDatabase.ImportAsset(path);
+        var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+        importer.alphaIsTransparency = true;
+        importer.wrapMode = TextureWrapMode.Clamp;
+        importer.SaveAndReimport();
+        return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+    }
+
+    // URP-материал с Surface Type = Transparent (то же, что выставляет инспектор материала).
+    // Используется для свечения бонусов и как шаблон полупрозрачных зданий у CameraOcclusionHider.
+    static Material MakeTransparentMaterial(string matName, string shaderName, Texture2D tex, Color color, bool zWrite)
+    {
+        string path = GeneratedDir + "/" + matName + ".mat";
+        Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if(mat == null){
+            mat = new Material(Shader.Find(shaderName));
+            AssetDatabase.CreateAsset(mat, path);
+        }
+        mat.SetTexture("_BaseMap", tex);
+        mat.SetColor("_BaseColor", color);
+        mat.SetFloat("_Surface", 1f);
+        mat.SetFloat("_Blend", 0f);
+        mat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+        mat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+        mat.SetFloat("_SrcBlendAlpha", (float)UnityEngine.Rendering.BlendMode.One);
+        mat.SetFloat("_DstBlendAlpha", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+        mat.SetFloat("_ZWrite", zWrite ? 1f : 0f);
+        mat.SetFloat("_AlphaClip", 0f);
+        mat.SetOverrideTag("RenderType", "Transparent");
+        mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        mat.DisableKeyword("_ALPHATEST_ON");
+        mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+        EditorUtility.SetDirty(mat);
+        return mat;
+    }
+
+    // Бонусы - на осевых линиях улиц (машины у обочин стоят в стороне от них) и на площади,
+    // по кругу типов: аптечек больше остальных.
+    static void BuildPickups(Transform city)
+    {
+        Transform group = Group(city, "Pickups");
+        ArenaPickup.PickupType[] cycle = {
+            ArenaPickup.PickupType.Health, ArenaPickup.PickupType.MachineGun, ArenaPickup.PickupType.Nitro,
+            ArenaPickup.PickupType.Health, ArenaPickup.PickupType.Mines, ArenaPickup.PickupType.Jump,
+        };
+
+        var spots = new List<Vector2>{
+            new Vector2(24f, -12f), new Vector2(-24f, 12f), new Vector2(-12f, -24f), new Vector2(12f, 24f),
+            new Vector2(38f, 38f), new Vector2(-38f, -38f),
+        };
+        foreach(float s in StreetLines){
+            for(int i = 0; i < StreetLines.Length - 1; i++){
+                float mid = (StreetLines[i] + StreetLines[i + 1]) * 0.5f;
+                if(Mathf.Abs(s) < PlazaHalf && Mathf.Abs(mid) < PlazaHalf) continue;
+                spots.Add(new Vector2(mid, s));
+                spots.Add(new Vector2(s, mid));
+            }
+        }
+
+        int placed = 0;
+        foreach(Vector2 spot in spots){
+            if(rnd.NextDouble() < 0.25) continue; // не на каждой улице - чтобы за бонусами приходилось ездить
+            string prefabName = "Pickup_" + cycle[placed % cycle.Length];
+            // Если середина занята баррикадой - пробуем сдвинуться вдоль улицы.
+            foreach(float shift in new[]{ 0f, 8f, -8f, 14f, -14f }){
+                bool horizontal = System.Array.IndexOf(StreetLines, spot.y) >= 0;
+                Vector2 p = spot + (horizontal ? new Vector2(shift, 0f) : new Vector2(0f, shift));
+                if(PlaceChecked(prefabName, p.x, p.y, 0f, group, 1f, 2.5f) != null){
+                    placed++;
+                    break;
+                }
+            }
+        }
     }
 
     // Материалы внутри .glb только для чтения - делаем копии рядом (Generated/Mat_*.mat) с
@@ -355,13 +541,20 @@ public static class RuinedCityBuilder
             Material[] mats = rend.sharedMaterials;
             for(int i = 0; i < mats.Length; i++){
                 if(mats[i] == null) continue;
-                var copy = new Material(mats[i]);
+                // Существующий ассет обновляем на месте, а не пересоздаём - иначе при каждой
+                // пересборке у материала менялся бы GUID и все ссылки в git.
+                string path = GeneratedDir + "/Mat_" + def.name + (index > 0 ? "_" + index : "") + ".mat";
+                Material copy = AssetDatabase.LoadAssetAtPath<Material>(path);
+                if(copy == null){
+                    copy = new Material(mats[i]);
+                    AssetDatabase.CreateAsset(copy, path);
+                }else{
+                    copy.shader = mats[i].shader;
+                    copy.CopyPropertiesFromMaterial(mats[i]);
+                }
                 if(copy.HasProperty("metallicFactor")) copy.SetFloat("metallicFactor", def.metallic);
                 if(copy.HasProperty("_Metallic")) copy.SetFloat("_Metallic", def.metallic);
-
-                string path = GeneratedDir + "/Mat_" + def.name + (index > 0 ? "_" + index : "") + ".mat";
-                AssetDatabase.DeleteAsset(path);
-                AssetDatabase.CreateAsset(copy, path);
+                EditorUtility.SetDirty(copy);
                 mats[i] = copy;
                 index++;
             }
@@ -491,9 +684,16 @@ public static class RuinedCityBuilder
     static Mesh SaveMeshAsset(Mesh mesh, string meshName)
     {
         string path = GeneratedDir + "/" + meshName + ".asset";
-        AssetDatabase.DeleteAsset(path);
-        AssetDatabase.CreateAsset(mesh, path);
-        return mesh;
+        Mesh existing = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+        if(existing == null){
+            AssetDatabase.CreateAsset(mesh, path);
+            return mesh;
+        }
+        // Как и с материалами - сохраняем GUID ассета, меняем только содержимое.
+        EditorUtility.CopySerialized(mesh, existing);
+        Object.DestroyImmediate(mesh);
+        EditorUtility.SetDirty(existing);
+        return existing;
     }
 
     // ------------------------------------------------------------------ сцена
@@ -1027,10 +1227,16 @@ public static class RuinedCityBuilder
 
     static void SetupCameraAndLighting()
     {
+        // Шаблон для полупрозрачных зданий: URP Lit Transparent с картой нормалей (вариант шейдера
+        // с _NORMALMAP должен попасть в билд - его включает CameraOcclusionHider).
+        Material fadeTemplate = MakeTransparentMaterial("OccluderFade", "Universal Render Pipeline/Lit", null, Color.white, true);
+        fadeTemplate.SetFloat("_Smoothness", 0.1f);
+        fadeTemplate.EnableKeyword("_NORMALMAP");
+
         foreach(CameraFollow follow in Object.FindObjectsByType<CameraFollow>()){
-            if(follow.GetComponent<CameraOcclusionHider>() == null){
-                follow.gameObject.AddComponent<CameraOcclusionHider>();
-            }
+            CameraOcclusionHider hider = follow.GetComponent<CameraOcclusionHider>();
+            if(hider == null) hider = follow.gameObject.AddComponent<CameraOcclusionHider>();
+            hider.fadeMaterialTemplate = fadeTemplate;
             Camera cam = follow.GetComponent<Camera>();
             if(cam != null) cam.farClipPlane = Mathf.Max(cam.farClipPlane, 800f);
         }
@@ -1070,6 +1276,18 @@ public static class RuinedCityBuilder
             light.color = new Color(1f, 0.86f, 0.68f);
             light.shadows = LightShadows.Soft;
         }
+    }
+
+    // Новый HUD строится кодом при старте (ArenaHUD); старый Canvas (спидометр, подсказки, экраны
+    // Win/Lose) выключается - его экраны победы/поражения HUD заменяет своими.
+    static void SetupHUD()
+    {
+        foreach(Canvas canvas in Object.FindObjectsByType<Canvas>(FindObjectsInactive.Include)){
+            if(canvas.transform.parent == null) canvas.gameObject.SetActive(false);
+        }
+
+        var hud = new GameObject("ArenaHUD");
+        hud.AddComponent<ArenaHUD>().numberFont = AssetDatabase.LoadAssetAtPath<Font>("Assets/Fonts/Teko-Bold.ttf");
     }
 
     // NavMesh запекается под машину (радиус агента 1.8 м), а не под стандартного человечка -

@@ -45,6 +45,12 @@ public class FragBoard : MonoBehaviour
         }
     }
 
+    // Для ArenaHUD - он рисует фраги в своей таблице соперников.
+    public static int GetFrags(string carName)
+    {
+        return frags.TryGetValue(carName, out int value) ? value : 0;
+    }
+
     void RefreshText()
     {
         if(fragText == null) return;
