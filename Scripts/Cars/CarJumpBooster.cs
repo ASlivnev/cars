@@ -57,7 +57,7 @@ public class CarJumpBooster : MonoBehaviour
         // Input.GetKey* - это глобальный опрос клавиатуры, не привязанный к конкретному объекту.
         // Этот же компонент может быть включён и у противников (см. CarRole) - без проверки
         // isPlayerControlled нажатие R игроком одновременно подбрасывало бы все машины сразу.
-        if(car.isPlayerControlled && Input.GetKeyDown(activateKey)){
+        if(car.isPlayerControlled && (Input.GetKeyDown(activateKey) || TouchControls.Consume(TouchControls.Tap.Jump))){
             TryJump();
         }
     }

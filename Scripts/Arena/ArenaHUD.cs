@@ -25,6 +25,10 @@ public class ArenaHUD : MonoBehaviour
     };
     [Tooltip("Дистанция (м), соответствующая краю радара. Враги дальше рисуются на краю, полупрозрачными")]
     public float radarRange = 160f;
+    [Tooltip("Показывать экранное (сенсорное) управление и в редакторе/на ПК - для проверки мобильной раскладки. На телефонах и планшетах включается само")]
+    public bool forceTouchControls = false;
+
+    bool touchMode;
 
     static readonly Color PanelColor = new Color(0.05f, 0.06f, 0.08f, 0.78f);
     static readonly Color AccentColor = new Color(1f, 0.62f, 0.16f);
@@ -80,7 +84,8 @@ public class ArenaHUD : MonoBehaviour
 
     readonly List<EnemyEntry> enemies = new List<EnemyEntry>();
     readonly List<Toast> toasts = new List<Toast>();
-    WeaponSlot nitroSlot, gunsSlot, minesSlot, jumpSlot;
+    WeaponSlot nitroSlot, gunsSlot, minesSlot, jumpSlot, abilitySlot;
+    CarAbility playerAbility;
 
     RectTransform healthFill, healthTrail;
     Image healthFillImage;
@@ -122,9 +127,14 @@ public class ArenaHUD : MonoBehaviour
             }
         }
 
+        touchMode = forceTouchControls || Application.isMobilePlatform;
+        if(touchMode) SetupMobileScreen();
+        TouchControls.ResetAll();
+
         BuildCanvas();
         BuildEndScreens();
         EnsureEventSystem();
+        BuildMuteButton();
         if(GetComponent<ArenaMusic>() == null) gameObject.AddComponent<ArenaMusic>();
 
         // GameManager сам выключит эти экраны в своём Start() и включит в конце матча.
@@ -196,6 +206,10 @@ public class ArenaHUD : MonoBehaviour
         BuildScoreboard();
         BuildRadarArrows();
         BuildWeaponSlots();
+        if(touchMode){
+            ApplyMobileLayout();
+            BuildTouchControls();
+        }
     }
 
     // ------------------------------------------------------------------ выбор машины
@@ -345,7 +359,7 @@ public class ArenaHUD : MonoBehaviour
         goLabel.fontStyle = FontStyles.Bold;
         goLabel.characterSpacing = 8f;
 
-        TMP_Text hint = Txt("Hint", root, "← →  ВЫБОР     ENTER  В БОЙ     МЫШЬ  ПОВЕРНУТЬ     M  МУЗЫКА", 15, DimTextColor, TextAlignmentOptions.Center);
+        TMP_Text hint = Txt("Hint", root, touchMode ? "‹ ›  ВЫБОР     ВЕДИТЕ ПАЛЬЦЕМ ПО МАШИНЕ  ПОВЕРНУТЬ" : "← →  ВЫБОР     ENTER  В БОЙ     МЫШЬ  ПОВЕРНУТЬ     M  ЗВУК", touchMode ? 20 : 15, DimTextColor, TextAlignmentOptions.Center);
         Place(hint.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -500f), new Vector2(1200f, 22f));
         hint.characterSpacing = 3f;
 
@@ -403,7 +417,11 @@ public class ArenaHUD : MonoBehaviour
 
         selectionName.text = car.name.ToUpper();
         selectionCounter.text = (selectionIndex + 1) + " / " + selectionCars.Count;
-        selectionSpecial.text = car.GetComponent<KamikazeCar>() != null ? "ОСОБАЯ МАШИНА: ТАРАН-ПОДРЫВ — 50% ПРОЧНОСТИ ЦЕЛИ, САМ ГИБНЕТ" : "";
+        CarAbility ability = car.GetComponent<CarAbility>();
+        selectionSpecial.text = car.GetComponent<KamikazeCar>() != null ? "ОСОБАЯ МАШИНА: ТАРАН-ПОДРЫВ — 50% ПРОЧНОСТИ ЦЕЛИ, САМ ГИБНЕТ"
+            : car.GetComponent<RampLauncher>() != null ? "ОСОБАЯ МАШИНА: ТРАМПЛИН СЗАДИ — КТО ТАРАНИТ В ЗАД, УЛЕТАЕТ В ВОЗДУХ"
+            : ability != null ? "СПОСОБНОСТЬ [" + (touchMode ? "СПЕЦ" : KeyName(ability.activateKey)) + "]: " + ability.Description
+            : "";
 
         CarHealth health = car.GetComponent<CarHealth>();
         Rigidbody rb = car.GetComponent<Rigidbody>();
@@ -444,6 +462,179 @@ public class ArenaHUD : MonoBehaviour
         }
         selectionPulse = Mathf.MoveTowards(selectionPulse, 0f, dt * 4f);
         selectionNameRoot.localScale = Vector3.one * (1f + 0.08f * selectionPulse);
+    }
+
+    // ------------------------------------------------------------------ звук (mute)
+    // Кнопка в правом верхнем углу (рядом с радаром) на своём canvas - видна и на экране выбора.
+    // Выключает весь звук (AudioListener.volume), состояние запоминается между запусками. M - то же.
+
+    const string MutedPref = "ArenaMuted";
+    Image muteIcon;
+    CanvasScaler muteScaler;
+    static Sprite soundOnSprite, soundOffSprite;
+
+    static bool Muted => PlayerPrefs.GetInt(MutedPref, 0) == 1;
+
+    void BuildMuteButton()
+    {
+        var go = new GameObject("Sound Toggle", typeof(RectTransform));
+        go.transform.SetParent(transform, false);
+        Canvas canvas = go.AddComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 60;
+        muteScaler = go.AddComponent<CanvasScaler>();
+        muteScaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        muteScaler.referenceResolution = new Vector2(1920f, 1080f);
+        go.AddComponent<GraphicRaycaster>();
+
+        Image bg = Img("Button", (RectTransform)go.transform, CircleSprite(), PanelColor);
+        bg.raycastTarget = true;
+        Place(bg.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-290f, -30f), new Vector2(72f, 72f));
+        Button btn = bg.gameObject.AddComponent<Button>();
+        btn.targetGraphic = bg;
+        btn.onClick.AddListener(() => { ToggleMute(); EventSystem.current?.SetSelectedGameObject(null); });
+
+        muteIcon = Img("Icon", bg.rectTransform, null, Color.white);
+        Stretch(muteIcon.rectTransform, 14f);
+        ApplyMute();
+    }
+
+    void ToggleMute()
+    {
+        PlayerPrefs.SetInt(MutedPref, Muted ? 0 : 1);
+        PlayerPrefs.Save();
+        ApplyMute();
+    }
+
+    void ApplyMute()
+    {
+        bool muted = Muted;
+        AudioListener.volume = muted ? 0f : 1f;
+        if(muteIcon != null){
+            muteIcon.sprite = SpeakerSprite(!muted);
+            muteIcon.color = muted ? new Color(1f, 0.4f, 0.3f) : Color.white;
+        }
+    }
+
+    // Динамик: корпус + раструб, справа - две волны (звук есть) или крестик (звука нет).
+    static Sprite SpeakerSprite(bool on)
+    {
+        if(on && soundOnSprite != null) return soundOnSprite;
+        if(!on && soundOffSprite != null) return soundOffSprite;
+        const int size = 64;
+        Sprite sprite = MakeSprite(size, (x, y) => {
+            float a = 0f;
+            if(x >= 8f && x <= 19f && Mathf.Abs(y - 32f) <= 8f) a = 1f;                              // корпус
+            if(x >= 19f && x <= 32f && Mathf.Abs(y - 32f) <= 8f + (x - 19f) * 1.15f) a = 1f;         // раструб
+            if(on){
+                float d = Vector2.Distance(new Vector2(x, y), new Vector2(30f, 32f));
+                bool rightSide = x > 36f;
+                if(rightSide && (Mathf.Abs(d - 13f) < 2.4f || Mathf.Abs(d - 22f) < 2.4f) && Mathf.Abs(y - 32f) < d * 0.8f) a = 1f;
+            }else{
+                // крестик
+                float u = x - 48f, v = y - 32f;
+                if(Mathf.Abs(u) < 10f && Mathf.Abs(v) < 10f && (Mathf.Abs(u - v) < 3.2f || Mathf.Abs(u + v) < 3.2f)) a = 1f;
+            }
+            return a;
+        }, Vector4.zero);
+        if(on) soundOnSprite = sprite; else soundOffSprite = sprite;
+        return sprite;
+    }
+
+    // ------------------------------------------------------------------ мобильное управление
+    // На телефоне/планшете (или с forceTouchControls в редакторе): слева - руль, справа - газ,
+    // тормоз/задний ход, ручник и огонь; слоты оружия внизу становятся кнопками. Прочность
+    // переезжает наверх под таймер, спидометр - под радар, подсказки клавиш скрываются.
+
+    void SetupMobileScreen()
+    {
+        Screen.autorotateToPortrait = false;
+        Screen.autorotateToPortraitUpsideDown = false;
+        Screen.autorotateToLandscapeLeft = true;
+        Screen.autorotateToLandscapeRight = true;
+        Screen.orientation = ScreenOrientation.AutoRotation;
+        Screen.sleepTimeout = SleepTimeout.NeverSleep;
+        Application.targetFrameRate = 60;
+    }
+
+    void ApplyMobileLayout()
+    {
+        Transform hint = canvasRect.Find("Controls Hint");
+        if(hint != null) hint.gameObject.SetActive(false);
+
+        var health = (RectTransform)canvasRect.Find("Health Panel");
+        if(health != null){
+            Place(health, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -110f), health.sizeDelta);
+            health.localScale = Vector3.one * 0.75f;
+        }
+        var speedo = (RectTransform)canvasRect.Find("Speedometer");
+        if(speedo != null){
+            Place(speedo, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-60f, -290f), speedo.sizeDelta);
+            speedo.localScale = Vector3.one * 0.6f;
+        }
+        if(scoreboard != null) scoreboard.localScale = Vector3.one * 0.8f;
+        toastRoot.anchoredPosition = new Vector2(0f, -210f);
+    }
+
+    void BuildTouchControls()
+    {
+        RectTransform root = NewRect("Touch Controls", canvasRect, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+        Stretch(root);
+        root.SetSiblingIndex(1); // под панелями HUD, над метками врагов
+
+        // Руль.
+        HoldButton(root, "Left", new Vector2(0f, 0f), new Vector2(40f, 40f), new Vector2(210f, 210f), 90f, null, v => TouchControls.Left = v);
+        HoldButton(root, "Right", new Vector2(0f, 0f), new Vector2(270f, 40f), new Vector2(210f, 210f), -90f, null, v => TouchControls.Right = v);
+
+        // Педали и действия.
+        HoldButton(root, "Gas", new Vector2(1f, 0f), new Vector2(-40f, 40f), new Vector2(220f, 270f), 0f, "ГАЗ", v => TouchControls.Gas = v);
+        HoldButton(root, "Brake", new Vector2(1f, 0f), new Vector2(-280f, 40f), new Vector2(180f, 180f), 180f, "ТОРМОЗ", v => TouchControls.Reverse = v);
+        HoldButton(root, "Handbrake", new Vector2(1f, 0f), new Vector2(-280f, 240f), new Vector2(180f, 90f), float.NaN, "РУЧНИК", v => TouchControls.Handbrake = v);
+        HoldButton(root, "Fire", new Vector2(1f, 0f), new Vector2(-40f, 330f), new Vector2(220f, 150f), float.NaN, "ОГОНЬ", v => TouchControls.Fire = v,
+            ArenaPickup.ColorOf(ArenaPickup.PickupType.MachineGun));
+
+        // Слоты оружия - кнопки.
+        MakeTap(nitroSlot, () => TouchControls.Press(TouchControls.Tap.Nitro));
+        MakeTap(minesSlot, () => TouchControls.Press(TouchControls.Tap.Mines));
+        MakeTap(jumpSlot, () => TouchControls.Press(TouchControls.Tap.Jump));
+        MakeTap(abilitySlot, () => TouchControls.Press(TouchControls.Tap.Special));
+        if(gunsSlot != null){
+            Image img = gunsSlot.root.GetComponent<Image>();
+            img.raycastTarget = true;
+            gunsSlot.root.gameObject.AddComponent<TouchHoldButton>().onChanged = v => TouchControls.Fire = v;
+        }
+    }
+
+    static void MakeTap(WeaponSlot slot, System.Action action)
+    {
+        if(slot == null) return;
+        slot.root.GetComponent<Image>().raycastTarget = true;
+        slot.root.gameObject.AddComponent<TouchTapButton>().onTap = action;
+    }
+
+    // arrowAngle: угол стрелки (0 - вверх), NaN - без стрелки; label - подпись.
+    void HoldButton(RectTransform parent, string objectName, Vector2 anchor, Vector2 position, Vector2 size, float arrowAngle, string label, System.Action<bool> onChanged, Color? tint = null)
+    {
+        Image bg = Img(objectName, parent, RoundedSprite(), new Color(1f, 1f, 1f, 0.13f));
+        bg.raycastTarget = true;
+        Place(bg.rectTransform, anchor, anchor, position, size);
+        bg.gameObject.AddComponent<TouchHoldButton>().onChanged = v => {
+            bg.color = v ? new Color(AccentColor.r, AccentColor.g, AccentColor.b, 0.45f) : new Color(1f, 1f, 1f, 0.13f);
+            onChanged(v);
+        };
+
+        Color iconColor = tint ?? Color.white;
+        if(!float.IsNaN(arrowAngle)){
+            Image arrow = Img("Arrow", bg.rectTransform, TriangleSprite(), new Color(iconColor.r, iconColor.g, iconColor.b, 0.85f));
+            Place(arrow.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, label != null ? 14f : 0f), new Vector2(64f, 70f));
+            arrow.rectTransform.localEulerAngles = new Vector3(0f, 0f, arrowAngle);
+        }
+        if(label != null){
+            TMP_Text text = Txt("Label", bg.rectTransform, label, 22, iconColor, TextAlignmentOptions.Center);
+            Place(text.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, float.IsNaN(arrowAngle) ? size.y * 0.5f - 16f : 14f), new Vector2(size.x, 32f));
+            text.fontStyle = FontStyles.Bold;
+            text.characterSpacing = 3f;
+        }
     }
 
     void BuildCanvas()
@@ -632,6 +823,13 @@ public class ArenaHUD : MonoBehaviour
         gunsSlot = WeaponSlotUI(bar, 1, "ПУЛЕМЁТ", KeyName(playerGuns != null ? playerGuns.fireKey : KeyCode.LeftControl), ArenaPickup.ColorOf(ArenaPickup.PickupType.MachineGun));
         minesSlot = WeaponSlotUI(bar, 2, "МИНЫ", KeyName(playerMines != null ? playerMines.dropKey : KeyCode.F), ArenaPickup.ColorOf(ArenaPickup.PickupType.Mines));
         jumpSlot = WeaponSlotUI(bar, 3, "ПРЫЖОК", KeyName(playerJump != null ? playerJump.activateKey : KeyCode.R), ArenaPickup.ColorOf(ArenaPickup.PickupType.Jump));
+
+        // Особая способность машины (магнит, лёд...) - пятый слот; без неё бар из четырёх.
+        playerAbility = playerCar != null ? playerCar.GetComponent<CarAbility>() : null;
+        if(playerAbility != null){
+            bar.sizeDelta = new Vector2(5 * 150f + 4 * 14f, 104f);
+            abilitySlot = WeaponSlotUI(bar, 4, playerAbility.Title, KeyName(playerAbility.activateKey), playerAbility.Color);
+        }
     }
 
     WeaponSlot WeaponSlotUI(RectTransform bar, int index, string title, string key, Color color)
@@ -730,7 +928,10 @@ public class ArenaHUD : MonoBehaviour
     {
         // Адаптивный масштаб: окно уже 16:9 - масштабируем по ширине (панели по углам не наезжают
         // друг на друга), шире - по высоте (ничего не уезжает за верх/низ).
-        if(hudScaler != null) hudScaler.matchWidthOrHeight = (float)Screen.width / Mathf.Max(1, Screen.height) >= 16f / 9f ? 1f : 0f;
+        float match = (float)Screen.width / Mathf.Max(1, Screen.height) >= 16f / 9f ? 1f : 0f;
+        if(hudScaler != null) hudScaler.matchWidthOrHeight = match;
+        if(muteScaler != null) muteScaler.matchWidthOrHeight = match;
+        if(Input.GetKeyDown(KeyCode.M)) ToggleMute();
 
         // Пока идёт выбор машины, игрока ещё нет - работает только экран выбора.
         if(selectionScreen != null){
@@ -806,6 +1007,7 @@ public class ArenaHUD : MonoBehaviour
             playerGuns = newCar.GetComponent<CarMachineGuns>();
             playerMines = newCar.GetComponent<CarMineDropper>();
             playerJump = newCar.GetComponent<CarJumpBooster>();
+            playerAbility = newCar.GetComponent<CarAbility>();
             foreach(WeaponSlot slot in new[]{ nitroSlot, gunsSlot, minesSlot, jumpSlot }){
                 if(slot != null) slot.lastValue = -1;
             }
@@ -954,6 +1156,14 @@ public class ArenaHUD : MonoBehaviour
         UpdateSlot(gunsSlot, playerGuns, playerGuns != null ? playerGuns.ammoLeft : 0);
         UpdateSlot(minesSlot, playerMines, playerMines != null ? playerMines.minesLeft : 0);
         UpdateSlot(jumpSlot, playerJump, playerJump != null ? playerJump.UsesLeft : 0);
+        if(abilitySlot != null){
+            if(playerAbility == null && playerCar != null) playerAbility = playerCar.GetComponent<CarAbility>();
+            // Готова - "1"; включена - "ВКЛ"; на перезарядке - секунды до готовности.
+            bool ready = playerAbility != null && !playerAbility.IsActive && playerAbility.CooldownLeft <= 0f;
+            UpdateSlot(abilitySlot, playerAbility, ready ? 1 : 0);
+            if(playerAbility != null && playerAbility.IsActive) abilitySlot.count.text = "ВКЛ";
+            else if(playerAbility != null && !ready) abilitySlot.count.text = Mathf.CeilToInt(playerAbility.CooldownLeft).ToString();
+        }
     }
 
     void UpdateSlot(WeaponSlot slot, Behaviour weapon, int value)

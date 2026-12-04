@@ -47,7 +47,7 @@ public class CarMineDropper : MonoBehaviour
         // Этот же компонент включён и у противников (см. CarRole) - без проверки isPlayerControlled
         // нажатие F игроком одновременно ставило бы мину со всех машин сразу. У противников
         // установкой мин управляет EnemyCarAI через TryDropMine(), а не эта клавиша.
-        if(car.isPlayerControlled && Input.GetKeyDown(dropKey)){
+        if(car.isPlayerControlled && (Input.GetKeyDown(dropKey) || TouchControls.Consume(TouchControls.Tap.Mines))){
             TryDropMine();
         }
     }

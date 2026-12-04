@@ -29,6 +29,7 @@ public static class MeshyCarBuilder
         public float colliderWidth;     // ширина коллайдера кузова, 0 - по габаритам (у самолёта - только фюзеляж)
         public bool gunsOnWings;        // пулемёты под крыльями, а не на передних крыльях машины
         public bool kamikaze;           // добавить KamikazeCar - уникальная механика самолёта
+        public System.Type ability;     // особая способность (CarAbility): магнит, лёд...
         public float rearRamp;          // >0 - на корме трамплин (RampLauncher) длиной в эту долю машины
     }
 
@@ -38,6 +39,8 @@ public static class MeshyCarBuilder
         new CarDef{ name = "Zaporozhets", donor = "SmallCar", length = 3.7f },
         new CarDef{ name = "Kamikaze", donor = "SportCar", length = 5.5f, autoOrient = false, colliderWidth = 1.6f, gunsOnWings = true, kamikaze = true },
         new CarDef{ name = "Rampage", donor = "TruckCar", length = 6.2f, rearRamp = 0.36f },
+        new CarDef{ name = "Magnetron", donor = "TruckCar", length = 6.4f, ability = typeof(MagnetAbility) },
+        new CarDef{ name = "Frosty", donor = "LadaCar", length = 4.8f, ability = typeof(IceTrailAbility) },
     };
 
     [MenuItem("Tools/Arena/Build Meshy Cars")]
@@ -247,6 +250,7 @@ public static class MeshyCarBuilder
 
         FitGunsAndMines(car, bodyMesh, offset, def.gunsOnWings);
 
+        if(def.ability != null && car.GetComponent(def.ability) == null) car.AddComponent(def.ability);
         if(def.rearRamp > 0f) BuildRearRamp(def, car, bodyCollider, bodyMesh, offset, colliders[2]);
 
         if(def.kamikaze && car.GetComponent<KamikazeCar>() == null){

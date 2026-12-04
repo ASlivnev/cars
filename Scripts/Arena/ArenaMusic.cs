@@ -3,7 +3,7 @@ using UnityEngine;
 // Фоновая музыка арены (Resources/Music/ArenaTheme - бесшовный цикл). ArenaHUD добавляет компонент
 // сам. На экране выбора машины трек звучит приглушённо (фильтр низких частот, "за стенкой
 // гаража"), со стартом раунда фильтр открывается, по окончании раунда музыка затихает.
-// M - выключить/включить музыку.
+// Выключить весь звук - кнопка/клавиша M в ArenaHUD (AudioListener.volume).
 public class ArenaMusic : MonoBehaviour
 {
     [Tooltip("Путь к треку внутри Resources")]
@@ -13,11 +13,9 @@ public class ArenaMusic : MonoBehaviour
     [Range(0f, 1f)] public float menuVolumeFactor = 0.7f;
     [Tooltip("Частота среза фильтра на экране выбора машины (Гц)")]
     public float menuCutoff = 900f;
-    public KeyCode muteKey = KeyCode.M;
 
     AudioSource source;
     AudioLowPassFilter lowPass;
-    bool muted;
 
     void Awake()
     {
@@ -49,10 +47,8 @@ public class ArenaMusic : MonoBehaviour
 
     void Update()
     {
-        if(Input.GetKeyDown(muteKey)) muted = !muted;
-
         bool menu = InMenu();
-        float targetVolume = muted ? 0f : volume * (menu ? menuVolumeFactor : 1f);
+        float targetVolume = volume * (menu ? menuVolumeFactor : 1f);
         float targetCutoff = menu ? menuCutoff : 22000f;
 
         // unscaledDeltaTime - на экране выбора Time.timeScale = 0.

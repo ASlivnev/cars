@@ -114,6 +114,7 @@ public class PrometeoCarController : MonoBehaviour
       [Tooltip("Дистанция (м), дальше которой мотор и визг шин чужой машины уже не слышны (3D-звук)")]
       public float soundMaxDistance = 70f;
       float initialCarEngineSoundVolume;
+      bool handbrakeHeld;
 
     //CONTROLS
 
@@ -372,39 +373,47 @@ public class PrometeoCarController : MonoBehaviour
 
         }else{
 
-          if(Input.GetKey(KeyCode.UpArrow)){
+          // Клавиатура и экранные кнопки (TouchControls, мобильное управление) - одновременно.
+          bool gas = Input.GetKey(KeyCode.UpArrow) || TouchControls.Gas;
+          bool reverse = Input.GetKey(KeyCode.DownArrow) || TouchControls.Reverse;
+          bool left = Input.GetKey(KeyCode.LeftArrow) || TouchControls.Left;
+          bool right = Input.GetKey(KeyCode.RightArrow) || TouchControls.Right;
+          bool handbrake = Input.GetKey(KeyCode.Space) || TouchControls.Handbrake;
+
+          if(gas){
             CancelInvoke("DecelerateCar");
             deceleratingCar = false;
             GoForward();
           }
-          if(Input.GetKey(KeyCode.DownArrow)){
+          if(reverse){
             CancelInvoke("DecelerateCar");
             deceleratingCar = false;
             GoReverse();
           }
 
-          if(Input.GetKey(KeyCode.LeftArrow)){
+          if(left){
             TurnLeft();
           }
-          if(Input.GetKey(KeyCode.RightArrow)){
+          if(right){
             TurnRight();
           }
-          if(Input.GetKey(KeyCode.Space)){
+          if(handbrake){
             CancelInvoke("DecelerateCar");
             deceleratingCar = false;
             Handbrake();
           }
-          if(Input.GetKeyUp(KeyCode.Space)){
+          if(handbrakeHeld && !handbrake){
             RecoverTraction();
           }
-          if((!Input.GetKey(KeyCode.DownArrow) && !Input.GetKey(KeyCode.UpArrow))){
+          handbrakeHeld = handbrake;
+          if(!reverse && !gas){
             ThrottleOff();
           }
-          if((!Input.GetKey(KeyCode.DownArrow) && !Input.GetKey(KeyCode.UpArrow)) && !Input.GetKey(KeyCode.Space) && !deceleratingCar){
+          if(!reverse && !gas && !handbrake && !deceleratingCar){
             InvokeRepeating("DecelerateCar", 0f, 0.1f);
             deceleratingCar = true;
           }
-          if(!Input.GetKey(KeyCode.LeftArrow) && !Input.GetKey(KeyCode.RightArrow) && steeringAxis != 0f){
+          if(!left && !right && steeringAxis != 0f){
             ResetSteeringAngle();
           }
 

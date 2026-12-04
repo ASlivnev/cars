@@ -40,7 +40,7 @@ public class CarNitro : MonoBehaviour
         // Этот же компонент включён и у противников (см. CarRole) - без проверки isPlayerControlled
         // нажатие Q игроком одновременно активировало бы нитро на всех машинах сразу. У противников
         // форсажем управляет EnemyCarAI через TryActivate(), а не эта клавиша.
-        if(car.isPlayerControlled && Input.GetKeyDown(activateKey)){
+        if(car.isPlayerControlled && (Input.GetKeyDown(activateKey) || TouchControls.Consume(TouchControls.Tap.Nitro))){
             TryActivate();
         }
     }

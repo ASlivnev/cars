@@ -52,7 +52,7 @@ public class CarMachineGuns : MonoBehaviour
         // Этот же компонент включён и у противников (см. CarRole) - без проверки isPlayerControlled
         // удержание ЛКМ игроком одновременно открывало бы огонь со всех машин сразу. У противников
         // стрельбой управляет EnemyCarAI через TryFire(), а не эта клавиша.
-        if(car.isPlayerControlled && Input.GetKey(fireKey)){
+        if(car.isPlayerControlled && (Input.GetKey(fireKey) || TouchControls.Fire)){
             TryFire();
         }
     }
