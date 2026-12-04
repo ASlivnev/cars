@@ -34,11 +34,31 @@ public class CarMachineGuns : MonoBehaviour
     public int ammoLeft;
     [Tooltip("Патроны не кончаются (броневик, см. CarBalance)")]
     public bool unlimited = false;
+
+    [Header("Бортовой залп (фрегат)")]
+    [Tooltip("Пулемёты смотрят в борта: левый стреляет влево по fireLeftKey, правый вправо по fireRightKey, каждый сам по себе. fireKey не действует")]
+    public bool broadside = false;
+    public KeyCode fireLeftKey = KeyCode.Q;
+    public KeyCode fireRightKey = KeyCode.E;
     // Время последнего залпа - по нему крутятся стволы и вспыхивает дуло (GunBarrelSpin).
     public float LastFireTime { get; private set; } = -10f;
+    // То же по бортам - у фрегата каждый пулемёт крутится и вспыхивает, только когда стреляет сам.
+    public float LastLeftFireTime { get; private set; } = -10f;
+    public float LastRightFireTime { get; private set; } = -10f;
+
+    // Время последнего выстрела ствола с этой точкой (для GunBarrelSpin).
+    public float LastFireTimeOf(Transform gun)
+    {
+        if(!broadside || gun == null) return LastFireTime;
+        // Точка выстрела и блок стволов - дети одного держателя (LeftGun / RigthRun).
+        if(leftGunPoint != null && gun.IsChildOf(leftGunPoint.parent)) return LastLeftFireTime;
+        if(rightGunPoint != null && gun.IsChildOf(rightGunPoint.parent)) return LastRightFireTime;
+        return LastFireTime;
+    }
 
     PrometeoCarController car;
     float fireTimer;
+    float leftTimer, rightTimer;   // скорострельность бортов отдельно
 
     void Awake()
     {
@@ -51,6 +71,16 @@ public class CarMachineGuns : MonoBehaviour
         if(!car.enabled) return;
 
         fireTimer -= Time.deltaTime;
+        leftTimer -= Time.deltaTime;
+        rightTimer -= Time.deltaTime;
+
+        if(broadside){
+            if(car.isPlayerControlled){
+                if(Input.GetKey(fireLeftKey) || TouchControls.FireLeft) TryFireSide(-1);
+                if(Input.GetKey(fireRightKey) || TouchControls.FireRight) TryFireSide(1);
+            }
+            return;
+        }
 
         // Input.GetKey* - это глобальный опрос клавиатуры, не привязанный к конкретному объекту.
         // Этот же компонент включён и у противников (см. CarRole) - без проверки isPlayerControlled
@@ -96,6 +126,22 @@ public class CarMachineGuns : MonoBehaviour
 
         fireTimer = 1f / shotsPerSecond;
         Fire();
+    }
+
+    // Бортовой выстрел: side -1 - левый борт, +1 - правый. Игрок - клавишами выше, бот - EnemyCarAI.
+    public void TryFireSide(int side)
+    {
+        if(!enabled || !car.enabled || ammoLeft <= 0) return;
+        if(side < 0 ? leftTimer > 0f : rightTimer > 0f) return;
+        if(JammerAura.IsJammed(this)) return;   // поле помех глушилки
+
+        if(side < 0) leftTimer = 1f / shotsPerSecond;
+        else rightTimer = 1f / shotsPerSecond;
+        LastFireTime = Time.time;
+        if(side < 0) LastLeftFireTime = Time.time;
+        else LastRightFireTime = Time.time;
+        SpawnBullet(side < 0 ? leftGunPoint : rightGunPoint);
+        if(fireSound != null) fireSound.PlayOneShot(fireSound.clip);
     }
 
     void Fire()

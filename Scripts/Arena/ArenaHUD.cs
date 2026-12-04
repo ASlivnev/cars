@@ -85,6 +85,7 @@ public class ArenaHUD : MonoBehaviour
     readonly List<EnemyEntry> enemies = new List<EnemyEntry>();
     readonly List<Toast> toasts = new List<Toast>();
     WeaponSlot nitroSlot, gunsSlot, minesSlot, jumpSlot, abilitySlot;
+    WeaponSlot rightBroadsideSlot;   // фрегат: gunsSlot - левый борт, этот - правый
     CarAbility playerAbility;
 
     RectTransform healthFill, healthTrail;
@@ -431,6 +432,7 @@ public class ArenaHUD : MonoBehaviour
         selectionSpecial.text = car.GetComponent<KamikazeCar>() != null ? "ОСОБАЯ МАШИНА: ТАРАН-ПОДРЫВ — 50% ПРОЧНОСТИ ЦЕЛИ, САМ ГИБНЕТ"
             : car.GetComponent<SpikedRear>() != null ? "ОСОБАЯ МАШИНА: КОЛЮЧАЯ КОРМА — КТО ТАРАНИТ СЗАДИ, САМ ПОЛУЧАЕТ УРОН"
             : UnlimitedJumps(car) ? "СУПЕРСПОСОБНОСТЬ: БЕСКОНЕЧНЫЕ ПРЫЖКИ"
+            : car.name == CarBalance.FrigateCar ? "ФРЕГАТ: БОРТОВЫЕ ПУЛЕМЁТЫ — ОГОНЬ ВЛЕВО [" + (touchMode ? "ВЛЕВО" : "Q") + "] И ВПРАВО [" + (touchMode ? "ВПРАВО" : "E") + "], ПАТРОНЫ БЕСКОНЕЧНЫ · ДРУГОГО ОРУЖИЯ И БОНУСОВ НЕТ"
             : car.name == CarBalance.ScoutCar ? "РАЗВЕДЧИК: БОНУСЫ ВИДНЫ НА РАДАРЕ, РАДАР ДАЛЬШЕ В " + (CarBalance.ScoutRadarRange / radarRange).ToString("0.#") + " РАЗА"
             : car.name == "Bronevik" ? "БРОНЕВИК: БЕСКОНЕЧНЫЙ ПУЛЕМЁТ · НИТРО, МИН, ПРЫЖКА И БОНУСОВ НЕТ"
             : car.GetComponent<JammerAura>() != null ? "ГЛУШИЛКА: В РАДИУСЕ " + Mathf.RoundToInt(car.GetComponent<JammerAura>().radius) + " М ВРАГИ НЕ МОГУТ ПОЛЬЗОВАТЬСЯ ОРУЖИЕМ И СПОСОБНОСТЯМИ"
@@ -614,19 +616,30 @@ public class ArenaHUD : MonoBehaviour
         HoldButton(root, "Gas", new Vector2(1f, 0f), new Vector2(-40f, 40f), new Vector2(220f, 270f), 0f, "ГАЗ", v => TouchControls.Gas = v);
         HoldButton(root, "Brake", new Vector2(1f, 0f), new Vector2(-280f, 40f), new Vector2(180f, 180f), 180f, "ТОРМОЗ", v => TouchControls.Reverse = v);
         HoldButton(root, "Handbrake", new Vector2(1f, 0f), new Vector2(-280f, 240f), new Vector2(180f, 90f), float.NaN, "РУЧНИК", v => TouchControls.Handbrake = v);
-        HoldButton(root, "Fire", new Vector2(1f, 0f), new Vector2(-40f, 330f), new Vector2(220f, 150f), float.NaN, "ОГОНЬ", v => TouchControls.Fire = v,
-            ArenaPickup.ColorOf(ArenaPickup.PickupType.MachineGun));
+        // У фрегата вместо кнопки "ОГОНЬ" - слоты бортов (ниже).
+        if(rightBroadsideSlot == null){
+            HoldButton(root, "Fire", new Vector2(1f, 0f), new Vector2(-40f, 330f), new Vector2(220f, 150f), float.NaN, "ОГОНЬ", v => TouchControls.Fire = v,
+                ArenaPickup.ColorOf(ArenaPickup.PickupType.MachineGun));
+        }
 
         // Слоты оружия - кнопки.
         MakeTap(nitroSlot, () => TouchControls.Press(TouchControls.Tap.Nitro));
         MakeTap(minesSlot, () => TouchControls.Press(TouchControls.Tap.Mines));
         MakeTap(jumpSlot, () => TouchControls.Press(TouchControls.Tap.Jump));
         MakeTap(abilitySlot, () => TouchControls.Press(TouchControls.Tap.Special));
-        if(gunsSlot != null){
-            Image img = gunsSlot.root.GetComponent<Image>();
-            img.raycastTarget = true;
-            gunsSlot.root.gameObject.AddComponent<TouchHoldButton>().onChanged = v => TouchControls.Fire = v;
+        if(rightBroadsideSlot != null){
+            MakeHold(gunsSlot, v => TouchControls.FireLeft = v);
+            MakeHold(rightBroadsideSlot, v => TouchControls.FireRight = v);
+        }else{
+            MakeHold(gunsSlot, v => TouchControls.Fire = v);
         }
+    }
+
+    static void MakeHold(WeaponSlot slot, System.Action<bool> onChanged)
+    {
+        if(slot == null) return;
+        slot.root.GetComponent<Image>().raycastTarget = true;
+        slot.root.gameObject.AddComponent<TouchHoldButton>().onChanged = onChanged;
     }
 
     static void MakeTap(WeaponSlot slot, System.Action action)
@@ -896,6 +909,15 @@ public class ArenaHUD : MonoBehaviour
         Place(jammedText.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 144f), new Vector2(600f, 30f));
         jammedText.characterSpacing = 4f;
         jammedText.gameObject.SetActive(false);
+
+        // Фрегат: только два бортовых пулемёта - огонь влево и огонь вправо.
+        if(playerCar != null && playerCar.name == CarBalance.FrigateCar){
+            bar.sizeDelta = new Vector2(2 * 150f + 14f, 104f);
+            Color gunColor = ArenaPickup.ColorOf(ArenaPickup.PickupType.MachineGun);
+            gunsSlot = WeaponSlotUI(bar, 0, "ВЛЕВО", KeyName(playerGuns != null ? playerGuns.fireLeftKey : KeyCode.Q), gunColor);
+            rightBroadsideSlot = WeaponSlotUI(bar, 1, "ВПРАВО", KeyName(playerGuns != null ? playerGuns.fireRightKey : KeyCode.E), gunColor);
+            return;
+        }
 
         nitroSlot = WeaponSlotUI(bar, 0, "НИТРО", KeyName(playerNitro != null ? playerNitro.activateKey : KeyCode.Q), ArenaPickup.ColorOf(ArenaPickup.PickupType.Nitro));
         gunsSlot = WeaponSlotUI(bar, 1, "ПУЛЕМЁТ", KeyName(playerGuns != null ? playerGuns.fireKey : KeyCode.LeftControl), ArenaPickup.ColorOf(ArenaPickup.PickupType.MachineGun));
@@ -1241,6 +1263,10 @@ public class ArenaHUD : MonoBehaviour
         UpdateSlot(nitroSlot, playerNitro, playerNitro != null ? playerNitro.UsesLeft : 0);
         UpdateSlot(gunsSlot, playerGuns, playerGuns != null ? playerGuns.ammoLeft : 0);
         if(playerGuns != null && playerGuns.unlimited && playerGuns.enabled) gunsSlot.count.text = "∞";
+        if(rightBroadsideSlot != null){
+            UpdateSlot(rightBroadsideSlot, playerGuns, playerGuns != null ? playerGuns.ammoLeft : 0);
+            if(playerGuns != null && playerGuns.unlimited && playerGuns.enabled) rightBroadsideSlot.count.text = "∞";
+        }
         UpdateSlot(minesSlot, playerMines, playerMines != null ? playerMines.minesLeft : 0);
         UpdateSlot(jumpSlot, playerJump, playerJump != null ? playerJump.UsesLeft : 0);
         if(playerJump != null && playerJump.unlimited && playerJump.enabled) jumpSlot.count.text = "∞";

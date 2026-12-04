@@ -9,6 +9,7 @@ public static class TouchControls
 
     // Удерживаемые кнопки.
     public static bool Gas, Reverse, Left, Right, Handbrake, Fire;
+    public static bool FireLeft, FireRight;   // бортовые пулемёты фрегата (CarMachineGuns.broadside)
 
     static readonly bool[] pendingTaps = new bool[4];
 
@@ -24,7 +25,7 @@ public static class TouchControls
 
     public static void ResetAll()
     {
-        Gas = Reverse = Left = Right = Handbrake = Fire = false;
+        Gas = Reverse = Left = Right = Handbrake = Fire = FireLeft = FireRight = false;
         for(int i = 0; i < pendingTaps.Length; i++) pendingTaps[i] = false;
     }
 }

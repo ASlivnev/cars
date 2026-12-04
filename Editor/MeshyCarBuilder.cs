@@ -32,6 +32,7 @@ public static class MeshyCarBuilder
         public System.Type ability;     // особая способность (CarAbility): магнит, лёд...
         public bool toxic;              // ядовитое облако (ToxicAura): соседи заражаются
         public bool jammer;             // поле помех (JammerAura): соседи не могут пользоваться оружием
+        public bool broadside;          // пулемёты в бортах дулом вбок (фрегат, CarMachineGuns.broadside)
         public bool turretGun;          // один пулемёт в башне (на верху модели) вместо двух
         public bool removeTurretBarrel; // вырезать из модели ствол пушки башни (там стоит пулемёт)
         public bool keepGunPlacement;   // пулемёты расставлены вручную в префабе - пересборка их не двигает
@@ -65,6 +66,7 @@ public static class MeshyCarBuilder
         new CarDef{ name = "Vampulance", donor = TruckDonor, length = 4.5f, ability = typeof(SirenAbility), vampire = true },
         new CarDef{ name = "Stinker", donor = TruckDonor, length = 6.0f, toxic = true },
         new CarDef{ name = "Jammer", donor = TruckDonor, length = 5.4f, jammer = true },
+        new CarDef{ name = "Frigate", donor = TruckDonor, length = 6.0f, broadside = true, keepGunPlacement = true },
         new CarDef{ name = "Bronevik", donor = TruckDonor, length = 5.8f, turretGun = true, removeTurretBarrel = true, keepGunPlacement = true },
     };
 
@@ -294,6 +296,7 @@ public static class MeshyCarBuilder
         float ground = RestWheelCenter(colliders[2], car.transform).y - colliders[2].radius;
         FitGunsAndMines(car, bodyMesh, offset, def.gunsOnWings, ground, ground + frontRadius * 2f);
         if(manualGuns != null) ApplyGunPlacement(car, manualGuns);
+        else if(def.broadside) PlaceBroadsideGuns(car, bodyMesh, offset, ground + frontRadius * 2f);
         // Пулемёт в башне: при ручной расстановке (keepGunPlacement) не двигаем - только убираем
         // второй ствол.
         if(def.turretGun) PlaceTurretGun(car, bodyMesh, offset, manualGuns == null);
@@ -312,6 +315,41 @@ public static class MeshyCarBuilder
         Object.DestroyImmediate(car);
         Debug.Log($"MeshyCarBuilder: {def.name} собран (донор {def.donor}, колёс выделено {realWheels}{(def.kamikaze ? ", пропеллер " + (propeller != null ? "выделен" : "не найден") : "")})");
         return prefab;
+    }
+
+    // ------------------------------------------------------------------ бортовые пулемёты
+
+    // Фрегат: пулемёты в бортах посередине корпуса, над колёсами, дулом наружу - левый влево,
+    // правый вправо. Казённая часть утоплена в борт, ствол торчит из него, как пушка из порта.
+    static void PlaceBroadsideGuns(GameObject car, Mesh body, Vector3 offset, float wheelTop)
+    {
+        Bounds b = body.bounds;
+        b.center += offset;
+        Vector3[] vertices = body.vertices;
+        float gunY = wheelTop + 0.45f;
+        float midZ = b.center.z;
+
+        foreach(string name in new[]{ "LeftGun", "RigthRun" }){
+            Transform gun = FindChild(car.transform, name);
+            if(gun == null) continue;
+            float side = name == "LeftGun" ? -1f : 1f;
+            MeshFilter filter = gun.GetComponent<MeshFilter>();
+            float halfLength = filter != null ? GunBounds(filter).extents.z : 0.5f;
+
+            float edge = 0f;
+            foreach(Vector3 v in vertices){
+                Vector3 p = v + offset;
+                if(Mathf.Abs(p.y - gunY) > 0.2f || Mathf.Abs(p.z - midZ) > 0.5f) continue;
+                edge = Mathf.Max(edge, p.x * side);
+            }
+            if(edge <= 0f) edge = b.extents.x;
+
+            gun.rotation = car.transform.rotation * Quaternion.Euler(0f, side * 90f, 0f);
+            Vector3 center = filter != null ? car.transform.InverseTransformPoint(GunBounds(filter).center) : gun.localPosition;
+            Vector3 target = new Vector3(side * (edge + 0.1f), gunY, midZ);
+            gun.position += car.transform.TransformVector(target - center);
+            Debug.Log($"MeshyCarBuilder: {car.name} - бортовой пулемёт {name} в {target.ToString("F2")}, длина {halfLength * 2f:F2}");
+        }
     }
 
     // ------------------------------------------------------------------ пулемёт в башне

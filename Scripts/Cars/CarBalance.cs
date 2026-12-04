@@ -37,6 +37,7 @@ public static class CarBalance
         new Stats("Vampulance",    120, 140, 19),  // + сирена и вампиризм
         new Stats("Stinker",       160, 115, 14),  // + ядовитое облако
         new Stats("Jammer",        130, 130, 17),  // + поле помех: соседи без оружия
+        new Stats("Frigate",       150, 125, 15),  // + бортовые пулемёты, бесконечные
         new Stats("Rampage",       150, 130, 16),  // + колючая корма
         new Stats("TruckCar",      190, 115, 13),  // грузовик-танк
         new Stats("Magnetron",     210, 105, 12),  // + магнит
@@ -60,6 +61,22 @@ public static class CarBalance
     // ему недоступны (NoPickups), руль тугой - колёса поворачиваются меньше и медленнее.
     static void ApplyArmoredCar(PrometeoCarController car)
     {
+        OnlyUnlimitedGuns(car);
+        car.SetHandling(16, 0.22f);
+    }
+
+    // Фрегат: пулемёты стоят в бортах и стреляют вбок - влево и вправо, каждый своей клавишей
+    // (CarMachineGuns.broadside). Патроны бесконечные, остального оружия и бонусов нет.
+    public const string FrigateCar = "Frigate";
+    static void ApplyFrigate(PrometeoCarController car)
+    {
+        OnlyUnlimitedGuns(car);
+        CarMachineGuns guns = car.GetComponent<CarMachineGuns>();
+        if(guns != null) guns.broadside = true;
+    }
+
+    static void OnlyUnlimitedGuns(PrometeoCarController car)
+    {
         CarMachineGuns guns = car.GetComponent<CarMachineGuns>();
         if(guns != null) guns.unlimited = true;
 
@@ -72,7 +89,6 @@ public static class CarBalance
         CarMineDropper mines = car.GetComponent<CarMineDropper>();
         if(mines != null){ mines.forbidden = true; mines.minesLeft = 0; }
         if(car.GetComponent<NoPickups>() == null) car.gameObject.AddComponent<NoPickups>();
-        car.SetHandling(16, 0.22f);
     }
 
     public static void Apply(PrometeoCarController car)
@@ -100,6 +116,7 @@ public static class CarBalance
         if(guns != null && car.name == "LadaCar") guns.maxAmmo = StartAmmo + LadaExtraAmmo;
 
         if(car.name == "Bronevik") ApplyArmoredCar(car);
+        if(car.name == FrigateCar) ApplyFrigate(car);
 
         EnemyCarAI ai = car.GetComponent<EnemyCarAI>();
         if(ai != null && car.name == ScoutCar){

@@ -148,6 +148,14 @@ public class EnemyCarAI : MonoBehaviour
     [Tooltip("Угол (град.) между направлением машины и целью, в пределах которого цель считается 'на линии огня'")]
     public float fireAngleThreshold = 8f;
 
+    [Header("Бортовой бой (фрегат, CarMachineGuns.broadside)")]
+    [Tooltip("Пулемёты смотрят вбок: бот не таранит, а кружит вокруг цели на этом расстоянии (м), подставляя ей борт")]
+    public float broadsideDistance = 14f;
+    [Tooltip("Дальше этого расстояния (м) бот просто едет к цели, ближе - начинает кружить")]
+    public float broadsideApproachDistance = 40f;
+    [Tooltip("Угол (град.) от перпендикуляра к борту, в пределах которого соперник считается под огнём борта")]
+    public float broadsideArc = 14f;
+
     [Header("Форсаж (нитро) при таране")]
     [Tooltip("Кулдаун (сек) между использованиями нитро для тарана")]
     public float nitroCooldown = 15f;
@@ -559,6 +567,7 @@ public class EnemyCarAI : MonoBehaviour
     Vector3 AttackPoint()
     {
         if(currentTarget == null || isKamikaze) return perceivedTargetPoint;
+        if(guns != null && guns.broadside) return BroadsideAttackPoint();
 
         Vector3 toMe = transform.position - currentTarget.position;
         toMe.y = 0f;
@@ -980,7 +989,12 @@ public class EnemyCarAI : MonoBehaviour
     // едет ли машина вперёд, отъезжает от кучи или сдаёт назад (см. вызов в Update()).
     void HandleShooting()
     {
-        if(guns == null || currentTarget == null) return;
+        if(guns == null) return;
+        if(guns.broadside){
+            HandleBroadsideShooting();
+            return;
+        }
+        if(currentTarget == null) return;
 
         if(isBursting){
             if(IsTargetInLineOfFire()){
@@ -1001,6 +1015,65 @@ public class EnemyCarAI : MonoBehaviour
             burstTimer = burstDuration;
             guns.TryFire();
         }
+    }
+
+    // ------------------------------------------------------------------ бортовой бой
+
+    // Пулемёты фрегата бьют только вбок, поэтому таранить бесполезно: издалека бот едет к цели, а
+    // вблизи кружит вокруг неё на broadsideDistance, держа её у борта. Направление обхода - то, что
+    // ближе к текущему курсу (без разворотов); удаление поправляется сносом к цели или от неё.
+    Vector3 BroadsideAttackPoint()
+    {
+        Vector3 target = perceivedTargetPoint;
+        Vector3 fromTarget = transform.position - target;
+        fromTarget.y = 0f;
+        float distance = fromTarget.magnitude;
+        if(distance > broadsideApproachDistance || distance < 0.1f) return target;
+
+        Vector3 radial = fromTarget / distance;
+        Vector3 tangent = Vector3.Cross(Vector3.up, radial);
+        if(Vector3.Dot(tangent, transform.forward) < 0f) tangent = -tangent;
+        float tooFar = Mathf.Clamp((distance - broadsideDistance) / 8f, -1f, 1f);
+        Vector3 direction = (tangent - radial * tooFar).normalized;
+        return transform.position + direction * 15f;
+    }
+
+    // Огонь каждым бортом, как только сбоку - любой живой соперник (не только цель): патроны
+    // бесконечные, экономить нечего. Проверка раз в 0.1 с.
+    float broadsideCheckTimer;
+    bool enemyOnLeft, enemyOnRight;
+
+    void HandleBroadsideShooting()
+    {
+        broadsideCheckTimer -= Time.deltaTime;
+        if(broadsideCheckTimer <= 0f){
+            broadsideCheckTimer = 0.1f;
+            enemyOnLeft = EnemyOnSide(-1);
+            enemyOnRight = EnemyOnSide(1);
+        }
+        if(enemyOnLeft) guns.TryFireSide(-1);
+        if(enemyOnRight) guns.TryFireSide(1);
+    }
+
+    bool EnemyOnSide(int side)
+    {
+        Vector3 aim = transform.right * side;
+        aim.y = 0f;
+        foreach(PrometeoCarController other in PrometeoCarController.AllCars){
+            if(other == null || other == car) continue;
+            CarHealth otherHealth = other.GetComponent<CarHealth>();
+            if(otherHealth != null && otherHealth.isDead) continue;
+
+            Vector3 toOther = other.transform.position - transform.position;
+            toOther.y = 0f;
+            float distance = toOther.magnitude;
+            if(distance > fireRange || distance < 0.5f) continue;
+            if(Vector3.Angle(aim, toOther) > broadsideArc) continue;
+            if(Physics.Raycast(transform.position + Vector3.up * 0.8f, toOther / distance, out RaycastHit hit, distance, ~0, QueryTriggerInteraction.Ignore)
+                && hit.transform.root != other.transform.root && hit.transform.root != transform.root) continue;
+            return true;
+        }
+        return false;
     }
 
     // Цель "на линии огня", если она в пределах fireRange, в пределах угла fireAngleThreshold
