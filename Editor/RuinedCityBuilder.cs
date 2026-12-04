@@ -106,11 +106,15 @@ public static class RuinedCityBuilder
         EnsureLayer(DestructibleLayer, DestructibleLayerName);
         CreateMaterials();
         BuildPrefabs();
+        CarLoadoutFixer.FixAllPrefabs();
         MeshyCarBuilder.BuildAll();
 
         var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
         CleanupScene();
         EnsureMeshyCars();
+        foreach(PrometeoCarController car in Object.FindObjectsByType<PrometeoCarController>(FindObjectsInactive.Include)){
+            CarLoadoutFixer.FixSceneCar(car.gameObject);
+        }
 
         GameObject city = new GameObject(CityRootName);
         BuildGround(city.transform);

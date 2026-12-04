@@ -200,6 +200,7 @@ GameObject:
   - component: {fileID: 7468381853422766290}
   - component: {fileID: 8155593572613023752}
   - component: {fileID: 1570836716014493957}
+  - component: {fileID: 945936188368131550}
   m_Layer: 3
   m_Name: SportCar
   m_TagString: Untagged
@@ -317,6 +318,10 @@ MonoBehaviour:
   useSounds: 1
   carEngineSound: {fileID: 1620927532198705186}
   tireScreechSound: {fileID: 560311625144689819}
+  tireScreechSoundPitchRandomness: 0.1
+  tireScreechSoundFullSpeed: 60
+  tireScreechSoundMinVolumeFactor: 0.5
+  tireScreechSoundMinPitch: 0.85
   useTouchControls: 0
   throttleButton: {fileID: 0}
   reverseButton: {fileID: 0}
@@ -356,6 +361,11 @@ MonoBehaviour:
   explosionSound: {fileID: 392123756202343377}
   collisionSound: {fileID: 606780249095727980}
   collisionSoundCooldown: 0.3
+  collisionSoundPitchRandomness: 0.15
+  collisionSoundFullImpactSpeed: 80
+  collisionSoundMinVolume: 0.4
+  collisionSoundMinPitch: 0.8
+  invulnerableUntil: 0
 --- !u!114 &5818925940957924495
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -470,9 +480,34 @@ MonoBehaviour:
   separationWeight: 0.8
   obstacleCheckDistance: 8
   obstacleSideOffset: 1.5
+  sideRayAngle: 35
+  obstacleAvoidTurnAngle: 50
+  reverseCheckDistance: 6
   obstacleAvoidMask:
     serializedVersion: 2
     m_Bits: 4294967295
+  softObstacleNoticeChance: 0.5
+  useNavMesh: 1
+  pathRecalcInterval: 0.5
+  waypointReachDistance: 6
+  pickupSightRange: 45
+  pickupSightBlockers:
+    serializedVersion: 2
+    m_Bits: 64
+  healthNeedThreshold: 0.7
+  lowAmmoThreshold: 40
+  pickupDecisionInterval: 0.5
+  pickupChaseTimeout: 8
+  randomizePersonality: 1
+  aggression: 0.6
+  skill: 0.6
+  targetEvaluationInterval: 2.5
+  revengeMemory: 6
+  flankOffset: 7
+  evadeCheckRadius: 25
+  evadeDuration: 0.7
+  healthPickupMemoryRange: 150
+  wallBrakeDeceleration: 9
   sharpTurnAngle: 50
   minSpeedForHandbrakeTurn: 20
   reactionDelay: 0.15
@@ -482,7 +517,8 @@ MonoBehaviour:
   rubberBandUpdateInterval: 1
   stuckCheckInterval: 2
   minMoveDistance: 3
-  reverseDuration: 1
+  reverseDurationMin: 1
+  reverseDurationMax: 2
   reverseCooldown: 1.5
   clumpCheckRadius: 6
   clumpMinNearbyCars: 2
@@ -504,6 +540,9 @@ MonoBehaviour:
   mineDropChance: 0.5
   tailgateCheckDistance: 12
   tailgateAngleThreshold: 75
+  jumpDetectionRadius: 15
+  jumpClosingSpeedThreshold: 60
+  jumpDodgeCooldown: 2
 --- !u!114 &1570836716014493957
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -521,9 +560,27 @@ MonoBehaviour:
   enableNitro: 1
   enableMachineGuns: 1
   enableMines: 1
+  enableJumpBooster: 1
   hideWhenMachineGunsDisabled:
   - {fileID: 92730640155329106}
   - {fileID: 2012844487971917792}
+--- !u!114 &945936188368131550
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 642287924342879162}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: abc29c87e2de440858534bb227a3472b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CarJumpBooster
+  activateKey: 114
+  jumpHeightInBodies: 4
+  bodyHeight: 1
+  maxUses: 2
+  jumpSound: {fileID: 4317778332701276014}
 --- !u!1 &836862370356882510
 GameObject:
   m_ObjectHideFlags: 0
@@ -7429,8 +7486,138 @@ Transform:
   - {fileID: 8720510850508953182}
   - {fileID: 6545654137089071305}
   - {fileID: 1231673973940927166}
+  - {fileID: 5134934632656141956}
   m_Father: {fileID: 261786959625234688}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &6033015430299643633
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 5134934632656141956}
+  - component: {fileID: 4317778332701276014}
+  m_Layer: 0
+  m_Name: CarSpring
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &5134934632656141956
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6033015430299643633}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 5466799841944862645}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!82 &4317778332701276014
+AudioSource:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6033015430299643633}
+  m_Enabled: 1
+  serializedVersion: 4
+  OutputAudioMixerGroup: {fileID: 0}
+  m_audioClip: {fileID: 0}
+  m_Resource: {fileID: 8300000, guid: eae863e3da4a3409292e665f0d28012f, type: 3}
+  m_PlayOnAwake: 0
+  m_Volume: 1
+  m_Pitch: 1
+  Loop: 0
+  Mute: 0
+  Spatialize: 0
+  SpatializePostEffects: 0
+  Priority: 128
+  DopplerLevel: 1
+  MinDistance: 1
+  MaxDistance: 500
+  Pan2D: 0
+  rolloffMode: 0
+  BypassEffects: 0
+  BypassListenerEffects: 0
+  BypassReverbZones: 0
+  rolloffCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    - serializedVersion: 3
+      time: 1
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  panLevelCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  spreadCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  reverbZoneMixCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
 --- !u!1 &6150367858352254035
 GameObject:
   m_ObjectHideFlags: 0

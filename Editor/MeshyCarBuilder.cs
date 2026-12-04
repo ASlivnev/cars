@@ -109,6 +109,8 @@ public static class MeshyCarBuilder
         var car = (GameObject)PrefabUtility.InstantiatePrefab(donor);
         PrefabUtility.UnpackPrefabInstance(car, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
         car.name = def.name;
+        CarRole carRole = car.GetComponent<CarRole>();
+        if(carRole != null) carRole.isPlayer = false; // соперник, а не машина игрока, как у донора
         car.transform.position = Vector3.zero;
         car.transform.rotation = Quaternion.identity;
         PrometeoCarController controller = car.GetComponent<PrometeoCarController>();
@@ -429,16 +431,20 @@ public static class MeshyCarBuilder
                 float gunHalfHeight = gunRenderer.bounds.extents.y;
                 float gunHalfLength = gunRenderer.bounds.extents.z;
 
-                float zFront = b.max.z - b.size.z * 0.12f, zBack = b.max.z - b.size.z * 0.4f;
-                float fenderTop = b.min.y + b.size.y * 0.4f, edge = halfWidth * 0.8f;
-                bool found = false;
+                // Крыло - передняя часть кузова сбоку. Зона узкая (8-25% длины от бампера), а высота -
+                // 85-й процентиль вершин, а не максимум: иначе у машин с коротким капотом в зону
+                // попадали лобовое стекло и зеркала, и ствол повисал над крылом.
+                float zFront = b.max.z - b.size.z * 0.08f, zBack = b.max.z - b.size.z * 0.25f;
+                var heights = new List<float>();
+                float edge = halfWidth * 0.8f;
                 foreach(Vector3 v in vertices){
                     Vector3 p = v + offset;
                     if(p.z < zBack || p.z > zFront || p.x * side < halfWidth * 0.55f) continue;
-                    if(!found){ fenderTop = p.y; edge = p.x * side; found = true; }
-                    fenderTop = Mathf.Max(fenderTop, p.y);
+                    heights.Add(p.y);
                     edge = Mathf.Max(edge, p.x * side);
                 }
+                heights.Sort();
+                float fenderTop = heights.Count > 0 ? heights[(int)((heights.Count - 1) * 0.85f)] : b.min.y + b.size.y * 0.4f;
 
                 // Поверх крыла, ближе к краю кузова; передний конец ствола - у самого бампера.
                 Vector3 target = new Vector3(side * (edge - 0.22f), fenderTop + gunHalfHeight, b.max.z - gunHalfLength - b.size.z * 0.06f);
