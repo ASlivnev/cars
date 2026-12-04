@@ -61,6 +61,7 @@ public static class MeshyCarBuilder
         new CarDef{ name = "Frosty", donor = LadaDonor, length = 4.8f, ability = typeof(IceTrailAbility) },
         new CarDef{ name = "Vampulance", donor = TruckDonor, length = 4.5f, ability = typeof(SirenAbility), vampire = true },
         new CarDef{ name = "Stinker", donor = TruckDonor, length = 6.0f, toxic = true },
+        new CarDef{ name = "Bronevik", donor = TruckDonor, length = 5.8f },
     };
 
     [MenuItem("Tools/Arena/Build Meshy Cars")]

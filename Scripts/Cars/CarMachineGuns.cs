@@ -32,6 +32,8 @@ public class CarMachineGuns : MonoBehaviour
     const int damagePerBullet = 1;
 
     public int ammoLeft;
+    [Tooltip("Патроны не кончаются (броневик, см. CarBalance)")]
+    public bool unlimited = false;
     // Время последнего залпа - по нему крутятся стволы и вспыхивает дуло (GunBarrelSpin).
     public float LastFireTime { get; private set; } = -10f;
 
@@ -64,6 +66,7 @@ public class CarMachineGuns : MonoBehaviour
     // Не больше max патронов. false - уже полный запас, бонус не нужен.
     public bool AddAmmo(int amount, int max)
     {
+        if(unlimited && enabled) return false; // и так бесконечно - бонус не тратим
         int current = enabled ? ammoLeft : 0;
         if(current >= max) return false;
         ammoLeft = Mathf.Min(current + amount, max);
@@ -108,7 +111,7 @@ public class CarMachineGuns : MonoBehaviour
     void SpawnBullet(Transform firePoint)
     {
         if(firePoint == null || ammoLeft <= 0) return;
-        ammoLeft--;
+        if(!unlimited) ammoLeft--;
 
         GameObject bulletObj = bulletPrefab != null
             ? Instantiate(bulletPrefab, firePoint.position, firePoint.rotation)

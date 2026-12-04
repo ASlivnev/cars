@@ -703,6 +703,12 @@ public class PrometeoCarController : MonoBehaviour
       accelerationMultiplier = value;
     }
 
+    // Баланс машин (CarBalance): управляемость - предельный угол колёс и скорость руления.
+    public void SetHandling(int steeringAngle, float steeringRate){
+      maxSteeringAngle = steeringAngle;
+      steeringSpeed = steeringRate;
+    }
+
     public void SetMaxSpeed(int newMaxSpeed){
       maxSpeed = newMaxSpeed;
     }

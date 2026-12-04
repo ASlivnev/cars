@@ -38,7 +38,8 @@ public static class CarBalance
         new Stats("Stinker",       160, 115, 14),  // + ядовитое облако
         new Stats("Rampage",       150, 130, 16),  // + колючая корма
         new Stats("TruckCar",      190, 115, 13),  // грузовик-танк
-        new Stats("Magnetron",     210, 105, 12),  // самый живучий и самый медленный, + магнит
+        new Stats("Magnetron",     210, 105, 12),  // + магнит
+        new Stats("Bronevik",      280,  95,  9),  // самый крепкий, самый медленный и неповоротливый
     };
 
     // Машины с бесконечными прыжками.
@@ -47,6 +48,25 @@ public static class CarBalance
     public const int StartAmmo = 30;
     public const int LadaExtraAmmo = 15;     // у "Жигулей" патронов чуть больше, чем у всех
     public const float CoffinDamage = 65f;   // гроб катафалка - фиксированный урон
+
+    // Броневик: единственная фишка - бесконечный пулемёт. Нитро, мин и прыжка нет, бонусы на карте
+    // ему недоступны (NoPickups), руль тугой - колёса поворачиваются меньше и медленнее.
+    static void ApplyArmoredCar(PrometeoCarController car)
+    {
+        CarMachineGuns guns = car.GetComponent<CarMachineGuns>();
+        if(guns != null) guns.unlimited = true;
+
+        CarRole role = car.GetComponent<CarRole>();   // CarRole.Awake (идёт после) выключит оружие
+        if(role != null){
+            role.enableNitro = false;
+            role.enableMines = false;
+            role.enableJumpBooster = false;
+        }
+        CarMineDropper mines = car.GetComponent<CarMineDropper>();
+        if(mines != null){ mines.forbidden = true; mines.minesLeft = 0; }
+        if(car.GetComponent<NoPickups>() == null) car.gameObject.AddComponent<NoPickups>();
+        car.SetHandling(16, 0.22f);
+    }
 
     public static void Apply(PrometeoCarController car)
     {
@@ -71,6 +91,8 @@ public static class CarBalance
         // Патроны выдаются в CarMachineGuns.Awake (ammoLeft = maxAmmo) - баланс применяется раньше.
         CarMachineGuns guns = car.GetComponent<CarMachineGuns>();
         if(guns != null && car.name == "LadaCar") guns.maxAmmo = StartAmmo + LadaExtraAmmo;
+
+        if(car.name == "Bronevik") ApplyArmoredCar(car);
 
         CarMineDropper mines = car.GetComponent<CarMineDropper>();
         if(mines != null && car.name == "Magnetron"){

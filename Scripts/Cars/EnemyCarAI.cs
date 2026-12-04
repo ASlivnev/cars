@@ -729,6 +729,7 @@ public class EnemyCarAI : MonoBehaviour
     // иначе мог бы вечно кружить вокруг бонуса, который не может взять.
     ArenaPickup FindPickupToGrab()
     {
+        if(GetComponent<NoPickups>() != null) return null;   // бонусы этой машине недоступны
         if(chasedPickup != null && (!chasedPickup.IsAvailable || Time.time > chaseGiveUpTime)){
             chasedPickup = null;
         }

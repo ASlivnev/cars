@@ -75,6 +75,7 @@ public class ArenaPickup : MonoBehaviour
 
         CarHealth car = other.GetComponentInParent<CarHealth>();
         if(car == null || car.isDead) return;
+        if(car.GetComponent<NoPickups>() != null) return;   // броневику бонусы недоступны
         if(!Apply(car)) return;
 
         if(pickupSound != null) AudioSource.PlayClipAtPoint(pickupSound, transform.position);

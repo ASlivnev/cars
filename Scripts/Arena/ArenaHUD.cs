@@ -421,6 +421,7 @@ public class ArenaHUD : MonoBehaviour
         selectionSpecial.text = car.GetComponent<KamikazeCar>() != null ? "ОСОБАЯ МАШИНА: ТАРАН-ПОДРЫВ — 50% ПРОЧНОСТИ ЦЕЛИ, САМ ГИБНЕТ"
             : car.GetComponent<SpikedRear>() != null ? "ОСОБАЯ МАШИНА: КОЛЮЧАЯ КОРМА — КТО ТАРАНИТ СЗАДИ, САМ ПОЛУЧАЕТ УРОН"
             : UnlimitedJumps(car) ? "СУПЕРСПОСОБНОСТЬ: БЕСКОНЕЧНЫЕ ПРЫЖКИ"
+            : car.name == "Bronevik" ? "БРОНЕВИК: БЕСКОНЕЧНЫЙ ПУЛЕМЁТ · НИТРО, МИН, ПРЫЖКА И БОНУСОВ НЕТ"
             : car.GetComponent<ToxicAura>() != null ? "ЯДОВИТОЕ ОБЛАКО: КТО РЯДОМ, ЗАРАЖАЕТСЯ — 3 С ПО −1 ПРОЧНОСТИ"
             : car.name == "CadillacCar" ? "КАТАФАЛК: ВМЕСТО МИН — ГРОБЫ, " + Mathf.RoundToInt(CarBalance.CoffinDamage) + " УРОНА"
             : car.name == "LadaCar" ? "ОСОБЕННОСТЬ: +" + CarBalance.LadaExtraAmmo + " ПАТРОНОВ К ПУЛЕМЁТУ"
@@ -1165,6 +1166,7 @@ public class ArenaHUD : MonoBehaviour
 
         UpdateSlot(nitroSlot, playerNitro, playerNitro != null ? playerNitro.UsesLeft : 0);
         UpdateSlot(gunsSlot, playerGuns, playerGuns != null ? playerGuns.ammoLeft : 0);
+        if(playerGuns != null && playerGuns.unlimited && playerGuns.enabled) gunsSlot.count.text = "∞";
         UpdateSlot(minesSlot, playerMines, playerMines != null ? playerMines.minesLeft : 0);
         UpdateSlot(jumpSlot, playerJump, playerJump != null ? playerJump.UsesLeft : 0);
         if(playerJump != null && playerJump.unlimited && playerJump.enabled) jumpSlot.count.text = "∞";
