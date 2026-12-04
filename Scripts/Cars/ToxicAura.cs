@@ -1,0 +1,134 @@
+using UnityEngine;
+
+// "Вонючка" (Stinker): вокруг машины - ядовитое облако. Соперник, оказавшийся в radius, заражается
+// (Infection): infectionTime секунд у него отнимается damagePerTick прочности каждые tickInterval
+// секунд; пока он рядом, заражение продлевается. Фраг за смерть от заразы - владельцу облака.
+public class ToxicAura : MonoBehaviour
+{
+    public float radius = 8f;
+    public float infectionTime = 3f;
+    public float damagePerTick = 1f;
+    public float tickInterval = 1f;
+
+    public static readonly Color ToxicColor = new Color(0.45f, 1f, 0.2f, 0.45f);
+
+    CarHealth health;
+    ParticleSystem cloud;
+    float checkTimer;
+
+    void Awake()
+    {
+        health = GetComponent<CarHealth>();
+        cloud = CreateCloud(transform, CloudMaterial(GetComponent<PrometeoCarController>()), radius * 0.45f, 18f);
+    }
+
+    void Update()
+    {
+        bool dead = health != null && health.isDead;
+        var emission = cloud.emission;
+        emission.enabled = !dead;
+        if(dead) return;
+
+        checkTimer -= Time.deltaTime;
+        if(checkTimer > 0f) return;
+        checkTimer = 0.25f;
+
+        foreach(PrometeoCarController other in PrometeoCarController.AllCars){
+            if(other == null || other.transform == transform) continue;
+            if((other.transform.position - transform.position).sqrMagnitude > radius * radius) continue;
+            CarHealth victim = other.GetComponent<CarHealth>();
+            if(victim == null || victim.isDead) continue;
+            Infection infection = other.GetComponent<Infection>();
+            if(infection == null) infection = other.gameObject.AddComponent<Infection>();
+            infection.Refresh(this);
+        }
+    }
+
+    // Материал дыма - у шин машины уже есть дымовые частицы с подходящим (прозрачным) материалом.
+    static Material cloudMaterial;
+    static Material CloudMaterial(PrometeoCarController car)
+    {
+        if(cloudMaterial != null) return cloudMaterial;
+        ParticleSystem smoke = car != null ? car.RLWParticleSystem : null;
+        var r = smoke != null ? smoke.GetComponent<ParticleSystemRenderer>() : null;
+        cloudMaterial = r != null ? r.sharedMaterial : null;
+        return cloudMaterial;
+    }
+
+    public static ParticleSystem CreateCloud(Transform parent, Material material, float shapeRadius, float rate)
+    {
+        var go = new GameObject("Toxic Cloud");
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = Vector3.up * 0.6f;
+        var ps = go.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        var main = ps.main;
+        main.loop = true;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(1.6f, 2.6f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(0.2f, 0.7f);
+        main.startSize = new ParticleSystem.MinMaxCurve(1.2f, 2.4f);
+        main.startColor = new ParticleSystem.MinMaxGradient(ToxicColor, new Color(0.25f, 0.7f, 0.1f, 0.35f));
+        main.gravityModifier = -0.03f;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.maxParticles = 120;
+        var emission = ps.emission;
+        emission.rateOverTime = rate;
+        var shape = ps.shape;
+        shape.shapeType = ParticleSystemShapeType.Sphere;
+        shape.radius = shapeRadius;
+        var fade = ps.colorOverLifetime;
+        fade.enabled = true;
+        var g = new Gradient();
+        g.SetKeys(new[]{ new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                  new[]{ new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.25f), new GradientAlphaKey(0f, 1f) });
+        fade.color = g;
+        var r = go.GetComponent<ParticleSystemRenderer>();
+        if(material != null) r.sharedMaterial = material;
+        ps.Play();
+        return ps;
+    }
+}
+
+// Заражение от ToxicAura: пока действует - урон по таймеру и зелёный дымок над машиной.
+public class Infection : MonoBehaviour
+{
+    ToxicAura source;
+    CarHealth health;
+    float timeLeft;
+    float tickTimer;
+    ParticleSystem puff;
+
+    void Awake()
+    {
+        health = GetComponent<CarHealth>();
+        var r = GetComponentInChildren<ParticleSystemRenderer>();
+        puff = ToxicAura.CreateCloud(transform, r != null ? r.sharedMaterial : null, 0.6f, 10f);
+        puff.transform.localPosition = Vector3.up * 1.4f;
+    }
+
+    public void Refresh(ToxicAura from)
+    {
+        if(timeLeft <= 0f) tickTimer = from.tickInterval;   // первый урон - через интервал
+        source = from;
+        timeLeft = from.infectionTime;
+    }
+
+    void Update()
+    {
+        if(health == null || health.isDead || source == null){
+            Destroy(puff.gameObject);
+            Destroy(this);
+            return;
+        }
+        timeLeft -= Time.deltaTime;
+        tickTimer -= Time.deltaTime;
+        if(tickTimer <= 0f && timeLeft > -0.01f){
+            tickTimer = source.tickInterval;
+            health.TakeDamage(source.damagePerTick, source.GetComponent<CarHealth>());
+        }
+        if(timeLeft <= 0f){
+            Destroy(puff.gameObject);
+            Destroy(this);
+        }
+    }
+}

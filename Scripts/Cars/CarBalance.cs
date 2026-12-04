@@ -35,6 +35,7 @@ public static class CarBalance
         new Stats("Frosty",        115, 125, 18),  // + ледяная дорожка
         new Stats("Bukhanka",      140, 120, 16),
         new Stats("Vampulance",    120, 140, 19),  // + сирена и вампиризм
+        new Stats("Stinker",       160, 115, 14),  // + ядовитое облако
         new Stats("Rampage",       150, 130, 16),  // + колючая корма
         new Stats("TruckCar",      190, 115, 13),  // грузовик-танк
         new Stats("Magnetron",     210, 105, 12),  // самый живучий и самый медленный, + магнит

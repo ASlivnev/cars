@@ -18,6 +18,7 @@ public static class CoffinBuilder
     };
     const float Ground = -0.34f;  // низ гроба относительно точки сброса (как у мины)
     const float BodyHeight = 0.22f, LidHeight = 0.06f;
+    const float Size = 1.3f;      // весь гроб крупнее базовых размеров (низ остаётся на Ground)
 
     [MenuItem("Tools/Arena/Build Coffin")]
     public static void Build()
@@ -44,11 +45,17 @@ public static class CoffinBuilder
         model.AddComponent<MeshFilter>().sharedMesh = mesh;
         model.AddComponent<MeshRenderer>().sharedMaterials = new[]{ wood, lid, gold };
 
-        // Триггер по габариту гроба (в осях корня, у которого свой масштаб).
-        var box = root.AddComponent<BoxCollider>();
-        box.isTrigger = true;
-        box.center = Vector3.Scale(new Vector3(0f, Ground + (BodyHeight + LidHeight) * 0.5f, 0f), inv);
-        box.size = Vector3.Scale(new Vector3(0.56f, BodyHeight + LidHeight + 0.15f, 1.2f), inv);
+        // Как у мины: первый коллайдер - триггер срабатывания (CarMine делает его триггером),
+        // второй - твёрдый корпус, на котором гроб с Rigidbody лежит на земле. С одним триггером
+        // гроб проваливался сквозь землю.
+        float height = (BodyHeight + LidHeight) * Size;
+        var trigger = root.AddComponent<BoxCollider>();
+        trigger.isTrigger = true;
+        trigger.center = Vector3.Scale(new Vector3(0f, Ground + height * 0.5f, 0f), inv);
+        trigger.size = Vector3.Scale(new Vector3(0.6f * Size, height + 0.15f, 1.22f * Size), inv);
+        var solid = root.AddComponent<BoxCollider>();
+        solid.center = trigger.center;
+        solid.size = Vector3.Scale(new Vector3(0.5f * Size, height, 1.12f * Size), inv);
         // Сферы мины убираем после того, как появился новый коллайдер (CarMine требует хотя бы один).
         foreach(SphereCollider c in root.GetComponents<SphereCollider>()) Object.DestroyImmediate(c);
 
@@ -119,6 +126,9 @@ public static class CoffinBuilder
                 Box(new Vector3(x, Ground + BodyHeight * 0.55f, z), new Vector3(0.03f, 0.04f, 0.16f), 2);
             }
         }
+
+        // Увеличение на Size от низа гроба.
+        for(int i = 0; i < v.Count; i++) v[i] = new Vector3(v[i].x * Size, Ground + (v[i].y - Ground) * Size, v[i].z * Size);
 
         var mesh = new Mesh();
         mesh.SetVertices(v); mesh.SetNormals(n); mesh.SetUVs(0, uv);

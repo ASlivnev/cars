@@ -8,6 +8,8 @@ public class CarHealthBar : MonoBehaviour
 {
     [Header("Позиция и размер (в мировых единицах)")]
     public Vector3 offset = new Vector3(0f, 2.2f, 0f);
+    [Tooltip("Полоска не ниже верха модели плюс этот зазор (м) - у высоких машин (мусоровоз, фургоны) она иначе пряталась в кузове")]
+    public float clearanceAboveModel = 0.6f;
     public Vector2 barSize = new Vector2(1.4f, 0.18f);
 
     [Header("Цвета")]
@@ -31,11 +33,22 @@ public class CarHealthBar : MonoBehaviour
         BuildHealthBar();
     }
 
+    // Верх видимой модели машины в её осях (магнит, голова клоуна, мигалка - всё учитывается).
+    float ModelTop()
+    {
+        float top = float.MinValue;
+        foreach(Renderer r in GetComponentsInChildren<Renderer>()){
+            if(!r.enabled || r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer) continue;
+            top = Mathf.Max(top, transform.InverseTransformPoint(r.bounds.max).y);
+        }
+        return top == float.MinValue ? 0f : top;
+    }
+
     void BuildHealthBar()
     {
         barRoot = new GameObject("HealthBarCanvas");
         barRoot.transform.SetParent(transform, false);
-        barRoot.transform.localPosition = offset;
+        barRoot.transform.localPosition = new Vector3(offset.x, Mathf.Max(offset.y, ModelTop() + clearanceAboveModel), offset.z);
 
         Canvas canvas = barRoot.AddComponent<Canvas>();
         canvas.renderMode = RenderMode.WorldSpace;

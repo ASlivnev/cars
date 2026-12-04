@@ -235,6 +235,7 @@ GameObject:
   - component: {fileID: 3463248105211406437}
   - component: {fileID: 833049030052361665}
   - component: {fileID: 1400560184406974617}
+  - component: {fileID: 8828248958282812563}
   m_Layer: 0
   m_Name: Coffin
   m_TagString: Untagged
@@ -380,5 +381,26 @@ BoxCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Size: {x: 0.83214456, y: 0.63896817, z: 1.783167}
-  m_Center: {x: 0, y: -0.29719448, z: 0}
+  m_Size: {x: 1.1590586, y: 0.76378983, z: 2.3567522}
+  m_Center: {x: 0, y: -0.23478365, z: 0}
+--- !u!65 &8828248958282812563
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8360350407635043447}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 0.965882, y: 0.540894, z: 2.163576}
+  m_Center: {x: 0, y: -0.23478365, z: 0}

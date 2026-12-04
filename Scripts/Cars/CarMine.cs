@@ -56,7 +56,10 @@ public class CarMine : MonoBehaviour
         // Коллайдер и меши прячем сразу - взорвавшаяся мина не должна сработать повторно или
         // висеть в воздухе, пока играет звук. Сам объект уничтожаем с задержкой на длину клипа,
         // иначе обычный Destroy(gameObject) этим же кадром оборвал бы Play(), не дав ему начаться.
-        GetComponent<Collider>().enabled = false;
+        // Все коллайдеры: кроме триггера у мины/гроба есть твёрдый, на котором она лежит на земле.
+        foreach(Collider c in GetComponents<Collider>()) c.enabled = false;
+        Rigidbody body = GetComponent<Rigidbody>();
+        if(body != null) body.isKinematic = true;
         foreach(Renderer meshRenderer in GetComponentsInChildren<Renderer>()){
             meshRenderer.enabled = false;
         }

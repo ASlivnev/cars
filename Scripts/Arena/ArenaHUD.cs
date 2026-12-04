@@ -421,6 +421,7 @@ public class ArenaHUD : MonoBehaviour
         selectionSpecial.text = car.GetComponent<KamikazeCar>() != null ? "ОСОБАЯ МАШИНА: ТАРАН-ПОДРЫВ — 50% ПРОЧНОСТИ ЦЕЛИ, САМ ГИБНЕТ"
             : car.GetComponent<SpikedRear>() != null ? "ОСОБАЯ МАШИНА: КОЛЮЧАЯ КОРМА — КТО ТАРАНИТ СЗАДИ, САМ ПОЛУЧАЕТ УРОН"
             : UnlimitedJumps(car) ? "СУПЕРСПОСОБНОСТЬ: БЕСКОНЕЧНЫЕ ПРЫЖКИ"
+            : car.GetComponent<ToxicAura>() != null ? "ЯДОВИТОЕ ОБЛАКО: КТО РЯДОМ, ЗАРАЖАЕТСЯ — 3 С ПО −1 ПРОЧНОСТИ"
             : car.name == "CadillacCar" ? "КАТАФАЛК: ВМЕСТО МИН — ГРОБЫ, " + Mathf.RoundToInt(CarBalance.CoffinDamage) + " УРОНА"
             : car.name == "LadaCar" ? "ОСОБЕННОСТЬ: +" + CarBalance.LadaExtraAmmo + " ПАТРОНОВ К ПУЛЕМЁТУ"
             : ability != null ? "СПОСОБНОСТЬ [" + (touchMode ? "СПЕЦ" : KeyName(ability.activateKey)) + "]: " + ability.Description

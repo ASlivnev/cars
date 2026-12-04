@@ -30,6 +30,7 @@ public static class MeshyCarBuilder
         public bool gunsOnWings;        // пулемёты под крыльями, а не на передних крыльях машины
         public bool kamikaze;           // добавить KamikazeCar - уникальная механика самолёта
         public System.Type ability;     // особая способность (CarAbility): магнит, лёд...
+        public bool toxic;              // ядовитое облако (ToxicAura): соседи заражаются
         public bool vampire;            // вампиризм (VampireDrain): часть нанесённого урона лечит
         public bool spikedRear;         // колючая корма (SpikedRear): таранящий сзади сам получает урон
     }
@@ -58,6 +59,7 @@ public static class MeshyCarBuilder
         new CarDef{ name = "Magnetron", donor = TruckDonor, length = 6.4f, ability = typeof(MagnetAbility) },
         new CarDef{ name = "Frosty", donor = LadaDonor, length = 4.8f, ability = typeof(IceTrailAbility) },
         new CarDef{ name = "Vampulance", donor = TruckDonor, length = 4.5f, ability = typeof(SirenAbility), vampire = true },
+        new CarDef{ name = "Stinker", donor = TruckDonor, length = 6.0f, toxic = true },
     };
 
     [MenuItem("Tools/Arena/Build Meshy Cars")]
@@ -281,6 +283,7 @@ public static class MeshyCarBuilder
         if(def.ability != null && car.GetComponent(def.ability) == null) car.AddComponent(def.ability);
         if(def.spikedRear && car.GetComponent<SpikedRear>() == null) car.AddComponent<SpikedRear>();
         if(def.vampire && car.GetComponent<VampireDrain>() == null) car.AddComponent<VampireDrain>();
+        if(def.toxic && car.GetComponent<ToxicAura>() == null) car.AddComponent<ToxicAura>();
 
         if(def.kamikaze && car.GetComponent<KamikazeCar>() == null){
             car.AddComponent<KamikazeCar>();
