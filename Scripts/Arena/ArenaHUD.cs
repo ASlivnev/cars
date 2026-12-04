@@ -39,6 +39,7 @@ public class ArenaHUD : MonoBehaviour
         public RectTransform radarArrow;
         public Image radarImage;
         public RectTransform marker;
+        public RectTransform row;
         public RectTransform rowHealthFill;
         public TMP_Text rowName;
         public TMP_Text rowFrags;
@@ -95,6 +96,8 @@ public class ArenaHUD : MonoBehaviour
     GameObject deathOverlay;
     TMP_Text deathCountdown;
     GameObject leaderboardScreen;
+    GameObject selectionScreen;
+    RectTransform playerRow;
     RectTransform scoreboard;
     RectTransform toastRoot;
     RectTransform markersRoot;
@@ -132,6 +135,7 @@ public class ArenaHUD : MonoBehaviour
         ArenaPickup.PickedUp += OnPickedUp;
         ArenaRound.CarRespawned += OnCarRespawned;
         ArenaRound.RoundEnded += OnRoundEnded;
+        ArenaRound.PlayerSelected += OnPlayerSelected;
         if(ArenaRound.Instance != null) BuildRoundUI();
     }
 
@@ -140,16 +144,36 @@ public class ArenaHUD : MonoBehaviour
         ArenaPickup.PickedUp -= OnPickedUp;
         ArenaRound.CarRespawned -= OnCarRespawned;
         ArenaRound.RoundEnded -= OnRoundEnded;
+        ArenaRound.PlayerSelected -= OnPlayerSelected;
     }
 
     // Машины регистрируются в PrometeoCarController.AllCars в OnEnable - к Start() все уже там.
+    // На арене с раундом игрок сначала выбирает машину - остальной HUD строится после выбора.
     void Start()
+    {
+        if(ArenaRound.Instance != null && ArenaRound.Instance.AwaitingPlayerSelection){
+            BuildSelectionScreen();
+            return;
+        }
+        BuildPlayerUI(null);
+    }
+
+    void OnPlayerSelected(PrometeoCarController selected)
+    {
+        if(selectionScreen != null) Destroy(selectionScreen);
+        selectionScreen = null;
+        BuildPlayerUI(selected);
+    }
+
+    // selected == null - игрок тот, у кого CarRole.isPlayer (сцена без выбора машины).
+    void BuildPlayerUI(PrometeoCarController selected)
     {
         int colorIndex = 0;
         foreach(PrometeoCarController car in PrometeoCarController.AllCars){
             if(car == null) continue;
             CarRole role = car.GetComponent<CarRole>();
-            if(role != null && role.isPlayer && playerCar == null){
+            bool isPlayer = selected != null ? car == selected : role != null && role.isPlayer;
+            if(isPlayer && playerCar == null){
                 playerCar = car;
                 continue;
             }
@@ -168,6 +192,76 @@ public class ArenaHUD : MonoBehaviour
         BuildScoreboard();
         BuildRadarArrows();
         BuildWeaponSlots();
+    }
+
+    // Стартовый экран: карточка на каждую машину арены (имя, прочность, скорость). Игра стоит на
+    // паузе (Time.timeScale = 0), UI при этом работает - EventSystem использует unscaled time.
+    void BuildSelectionScreen()
+    {
+        var cars = new List<PrometeoCarController>();
+        foreach(PrometeoCarController car in PrometeoCarController.AllCars){
+            if(car != null) cars.Add(car);
+        }
+        cars.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
+
+        const int columns = 4;
+        const float cellW = 250f, cellH = 96f, gap = 16f;
+        int rows = (cars.Count + columns - 1) / columns;
+        float gridW = columns * cellW + (columns - 1) * gap;
+
+        RectTransform root = NewRect("Car Selection", canvasRect, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+        Stretch(root);
+        // Затемнение ловит клики, чтобы они не уходили в HUD под ним.
+        Image dim = Img("Dim", root, null, new Color(0.02f, 0.03f, 0.05f, 0.9f));
+        dim.raycastTarget = true;
+        Stretch(dim.rectTransform);
+
+        RectTransform card = Panel("Card", root, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(gridW + 80f, 190f + rows * (cellH + gap) + 30f));
+
+        TMP_Text title = Txt("Title", card, "ВЫБЕРИТЕ МАШИНУ", 64, AccentColor, TextAlignmentOptions.Center, numberFontAsset);
+        Place(title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -28f), new Vector2(gridW, 90f));
+        title.characterSpacing = 6f;
+        if(numberFontAsset == null) title.fontStyle = FontStyles.Bold;
+        TMP_Text subtitle = Txt("Subtitle", card, "Раунд начнётся сразу после выбора", 22, DimTextColor, TextAlignmentOptions.Center);
+        Place(subtitle.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -122f), new Vector2(gridW, 30f));
+
+        for(int i = 0; i < cars.Count; i++){
+            PrometeoCarController car = cars[i];
+            int col = i % columns, row = i / columns;
+            // Неполный последний ряд центрируется.
+            int inRow = Mathf.Min(columns, cars.Count - row * columns);
+            float rowW = inRow * cellW + (inRow - 1) * gap;
+            float x = -rowW * 0.5f + col * (cellW + gap) + cellW * 0.5f;
+            float y = -180f - row * (cellH + gap);
+
+            Image buttonImage = Img("Car " + car.name, card, RoundedSprite(), Color.white);
+            buttonImage.raycastTarget = true; // Img() выключает raycast - без него кнопка не кликается
+            RectTransform button = buttonImage.rectTransform;
+            Place(button, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(x, y), new Vector2(cellW, cellH));
+
+            Button btn = button.gameObject.AddComponent<Button>();
+            btn.targetGraphic = buttonImage;
+            ColorBlock colors = btn.colors;
+            colors.normalColor = new Color(1f, 1f, 1f, 0.08f);
+            colors.highlightedColor = new Color(AccentColor.r, AccentColor.g, AccentColor.b, 0.45f);
+            colors.selectedColor = colors.highlightedColor;
+            colors.pressedColor = new Color(AccentColor.r, AccentColor.g, AccentColor.b, 0.85f);
+            btn.colors = colors;
+            PrometeoCarController choice = car;
+            btn.onClick.AddListener(() => { if(ArenaRound.Instance != null) ArenaRound.Instance.SelectPlayer(choice); });
+
+            TMP_Text name = Txt("Name", button, car.name, 26, Color.white, TextAlignmentOptions.Center);
+            Place(name.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -14f), new Vector2(cellW - 20f, 34f));
+            name.fontStyle = FontStyles.Bold;
+
+            CarHealth health = car.GetComponent<CarHealth>();
+            string stats = (health != null ? "ПРОЧНОСТЬ " + Mathf.RoundToInt(health.maxHealth) + "   " : "") + "СКОРОСТЬ " + Mathf.RoundToInt(car.GetMaxSpeed());
+            TMP_Text info = Txt("Stats", button, stats, 15, DimTextColor, TextAlignmentOptions.Center);
+            Place(info.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 16f), new Vector2(cellW - 20f, 22f));
+            info.characterSpacing = 2f;
+        }
+
+        selectionScreen = root.gameObject;
     }
 
     void BuildCanvas()
@@ -310,6 +404,7 @@ public class ArenaHUD : MonoBehaviour
         float y = -64f;
         if(playerCar != null){
             RectTransform row = NewRect("Row You", scoreboard, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(0f, rowHeight));
+            playerRow = row;
             Image icon = Img("Icon", row, CircleSprite(), Color.white);
             Place(icon.rectTransform, new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(32f, 0f), new Vector2(12f, 12f));
             TMP_Text name = Txt("Name", row, "ВЫ · " + playerCar.name, 19, Color.white, TextAlignmentOptions.Left);
@@ -324,6 +419,7 @@ public class ArenaHUD : MonoBehaviour
 
         foreach(EnemyEntry e in enemies){
             RectTransform row = NewRect("Row " + e.car.name, scoreboard, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(0f, rowHeight));
+            e.row = row;
             e.rowGroup = row.gameObject.AddComponent<CanvasGroup>();
 
             Image icon = Img("Icon", row, TriangleSprite(), e.color);
@@ -449,12 +545,15 @@ public class ArenaHUD : MonoBehaviour
 
     void Update()
     {
+        // Пока идёт выбор машины, игрока ещё нет - обновлять нечего.
+        if(selectionScreen != null) return;
         if(cam == null) cam = Camera.main;
 
         UpdateHealth();
         UpdateSpeed();
         UpdateWeapons();
         UpdateEnemies();
+        SortScoreboard();
         UpdateToasts();
         UpdateEndScreens();
         UpdateRound();
@@ -681,6 +780,43 @@ public class ArenaHUD : MonoBehaviour
         slot.pulse = Mathf.MoveTowards(slot.pulse, 0f, Time.deltaTime * 2.5f);
         slot.root.localScale = Vector3.one * (1f + 0.12f * slot.pulse);
         slot.accent.color = Color.Lerp(slot.color, Color.white, slot.pulse);
+    }
+
+    readonly List<(RectTransform row, int frags, int deaths)> scoreOrder = new List<(RectTransform, int, int)>();
+
+    // Строки таблицы плавно переезжают на свои места: больше фрагов - выше, при равенстве - меньше
+    // смертей (как и в итоговой таблице ArenaRound.GetStandings).
+    void SortScoreboard()
+    {
+        if(scoreboard == null) return;
+        ArenaRound round = ArenaRound.Instance;
+
+        scoreOrder.Clear();
+        if(playerRow != null && playerCar != null){
+            scoreOrder.Add((playerRow, FragBoard.GetFrags(playerCar.name), round != null ? round.DeathsOf(playerCar.name) : 0));
+        }
+        foreach(EnemyEntry e in enemies){
+            if(e.row == null) continue;
+            scoreOrder.Add((e.row, FragBoard.GetFrags(e.carName), round != null ? round.DeathsOf(e.carName) : 0));
+        }
+        // Сортировка устойчивая (вставками), чтобы строки с равным счётом не прыгали между кадрами.
+        for(int i = 1; i < scoreOrder.Count; i++){
+            var item = scoreOrder[i];
+            int j = i - 1;
+            while(j >= 0 && (scoreOrder[j].frags < item.frags || (scoreOrder[j].frags == item.frags && scoreOrder[j].deaths > item.deaths))){
+                scoreOrder[j + 1] = scoreOrder[j];
+                j--;
+            }
+            scoreOrder[j + 1] = item;
+        }
+
+        const float rowHeight = 32f;
+        for(int i = 0; i < scoreOrder.Count; i++){
+            RectTransform row = scoreOrder[i].row;
+            Vector2 pos = row.anchoredPosition;
+            pos.y = Mathf.Lerp(pos.y, -64f - i * rowHeight, Time.unscaledDeltaTime * 10f);
+            row.anchoredPosition = pos;
+        }
     }
 
     void UpdateEnemies()

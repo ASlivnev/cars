@@ -28,9 +28,13 @@ public class ArenaRound : MonoBehaviour
     // (старая машина, новая машина) - HUD и камера переключаются на новый экземпляр.
     public static event System.Action<PrometeoCarController, PrometeoCarController> CarRespawned;
     public static event System.Action RoundEnded;
+    // Игрок выбрал машину на стартовом экране - раунд начался.
+    public static event System.Action<PrometeoCarController> PlayerSelected;
 
     public float TimeLeft { get; private set; }
     public bool IsOver { get; private set; }
+    // Раунд ещё не начался: игра на паузе, ArenaHUD показывает выбор машины.
+    public bool AwaitingPlayerSelection { get; private set; }
 
     public struct Standing
     {
@@ -79,16 +83,105 @@ public class ArenaRound : MonoBehaviour
                 health = car.GetComponent<CarHealth>(),
             });
         }
+
+        PlaceCarsRandomly();
+    }
+
+    // Start ArenaRound (порядок -1000) идёт раньше Start всех машин: выключаем ботам ИИ до того, как
+    // он успеет запуститься, и отбираем управление у всех - пока игрок выбирает машину, никто не
+    // ездит и не стреляет. Роли раздаются в SelectPlayer.
+    void Start()
+    {
+        foreach(Entry e in entries){
+            if(e.car == null) continue;
+            EnemyCarAI ai = e.car.GetComponent<EnemyCarAI>();
+            if(ai != null) ai.enabled = false;
+            e.car.isPlayerControlled = false;
+        }
+        AwaitingPlayerSelection = true;
+        Time.timeScale = 0f;
     }
 
     void OnDestroy()
     {
+        if(AwaitingPlayerSelection) Time.timeScale = 1f;
         if(Instance == this) Instance = null;
+    }
+
+    // Каждая машина - на свою случайную точку из spawnPoints, носом примерно к центру арены.
+    void PlaceCarsRandomly()
+    {
+        if(spawnPoints.Length == 0) return;
+
+        var points = new List<Vector3>(spawnPoints);
+        for(int i = points.Count - 1; i > 0; i--){
+            int j = Random.Range(0, i + 1);
+            (points[i], points[j]) = (points[j], points[i]);
+        }
+
+        for(int i = 0; i < entries.Count; i++){
+            Vector3 p = points[i % points.Count];
+            Vector3 toCenter = new Vector3(-p.x, 0f, -p.z);
+            float yaw = (toCenter.sqrMagnitude > 0.01f ? Quaternion.LookRotation(toCenter).eulerAngles.y : 0f) + Random.Range(-30f, 30f);
+            Vector3 position = new Vector3(p.x, 0.5f, p.z);
+            Quaternion rotation = Quaternion.Euler(0f, yaw, 0f);
+
+            Transform t = entries[i].car.transform;
+            t.SetPositionAndRotation(position, rotation);
+            Rigidbody rb = t.GetComponent<Rigidbody>();
+            if(rb != null){
+                rb.position = position;
+                rb.rotation = rotation;
+            }
+        }
+    }
+
+    // Выбранная машина становится игроком, остальные - ботами. Роль записывается и в шаблон
+    // возрождения, чтобы после гибели машина вернулась с той же ролью (её применит CarRole.Awake).
+    public void SelectPlayer(PrometeoCarController selected)
+    {
+        if(!AwaitingPlayerSelection || selected == null) return;
+
+        foreach(Entry e in entries){
+            bool player = e.car == selected;
+            e.isPlayer = player;
+            CarRole templateRole = e.template.GetComponent<CarRole>();
+            if(templateRole != null) templateRole.isPlayer = player;
+            if(e.car == null) continue;
+
+            CarRole role = e.car.GetComponent<CarRole>();
+            if(role != null){
+                role.isPlayer = player;
+                if(player && e.car.carSpeedText == null){
+                    GameObject speedText = GameObject.Find(role.speedTextObjectName);
+                    if(speedText != null) e.car.carSpeedText = speedText.GetComponent<UnityEngine.UI.Text>();
+                }
+            }
+            e.car.useUI = player;
+            e.car.isPlayerControlled = player;
+            AudioListener listener = e.car.GetComponentInChildren<AudioListener>();
+            if(listener != null) listener.enabled = player;
+            // У игрока ИИ так и не запускался; у ботов EnemyCarAI.Start сам снимет isPlayerControlled.
+            EnemyCarAI ai = e.car.GetComponent<EnemyCarAI>();
+            if(ai != null) ai.enabled = !player;
+        }
+
+        CameraFollow follow = FindAnyObjectByType<CameraFollow>();
+        if(follow != null){
+            follow.carTransform = selected.transform;
+            follow.carController = selected;
+            follow.transform.position = selected.transform.position + follow.offset;
+            follow.transform.rotation = Quaternion.LookRotation(selected.transform.position - follow.transform.position, Vector3.up);
+        }
+
+        AwaitingPlayerSelection = false;
+        Time.timeScale = 1f;
+        PlayerSelected?.Invoke(selected);
     }
 
     void Update()
     {
-        if(IsOver) return;
+        if(IsOver || AwaitingPlayerSelection) return;
 
         TimeLeft -= Time.deltaTime;
         if(TimeLeft <= 0f){
