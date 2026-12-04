@@ -33,6 +33,13 @@ public class CarBullet : MonoBehaviour
             if(prop != null){
                 prop.TakeDamage(damage, shooterHealth);
             }
+
+            // Брошенные машины и прочие физические объекты: пуля толкает и оставляет вмятину.
+            PropDeformation deformable = hit.collider.GetComponentInParent<PropDeformation>();
+            if(deformable != null){
+                deformable.Dent(hit.point, 2f);
+                if(hit.rigidbody != null) hit.rigidbody.AddForceAtPosition(transform.forward * 1.5f, hit.point, ForceMode.Impulse);
+            }
             Destroy(gameObject);
             return;
         }

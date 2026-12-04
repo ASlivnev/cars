@@ -47,7 +47,10 @@ public static class RuinedCityBuilder
         public float height;          // если > 0 - масштаб по высоте (length тогда - ограничение)
         public float health = 10f;
         public float instantBreakSpeed = 30f;
-        public int debris = 8;
+        public int debris = 8;         // на сколько осколков раскалывается
+        public int chips = 10;         // мелкая крошка
+        public float mass = 80f;       // кг - делится между осколками / масса толкаемого объекта
+        public bool pushable;          // не ломается, а толкается и мнётся (PropDeformation)
         public float explosionRadius;
         public bool footprintCollider; // коллайдер только вокруг основания (столбы)
         public float metallic;         // Meshy отдаёт metallicFactor = 1, из-за чего бетон блестит как металл
@@ -60,13 +63,13 @@ public static class RuinedCityBuilder
         new PropDef{ name = "RubblePile", meshCollider = true, length = 14f },
         new PropDef{ name = "RuinedGasStation", meshCollider = true, length = 30f, metallic = 0.1f },
         new PropDef{ name = "BurnedBus", length = 11f, metallic = 0.3f },
-        new PropDef{ name = "WreckedCar", destructible = true, length = 4.6f, health = 30f, instantBreakSpeed = 60f, debris = 14, metallic = 0.3f },
-        new PropDef{ name = "ConcreteBarrier", destructible = true, length = 3.2f, health = 25f, instantBreakSpeed = 50f, debris = 10 },
-        new PropDef{ name = "CrateStack", destructible = true, length = 2.6f, health = 6f, instantBreakSpeed = 15f, debris = 10 },
-        new PropDef{ name = "OilBarrels", destructible = true, length = 2.2f, health = 5f, instantBreakSpeed = 20f, debris = 8, explosionRadius = 8f, metallic = 0.3f },
-        new PropDef{ name = "BrokenTrafficLight", destructible = true, height = 6f, length = 5f, health = 8f, instantBreakSpeed = 25f, debris = 6, footprintCollider = true, metallic = 0.3f },
-        new PropDef{ name = "WoodBarricade", destructible = true, length = 4.2f, health = 10f, instantBreakSpeed = 25f, debris = 12 },
-        new PropDef{ name = "RuinedBusStop", destructible = true, length = 5f, health = 15f, instantBreakSpeed = 35f, debris = 12, metallic = 0.2f },
+        new PropDef{ name = "WreckedCar", pushable = true, length = 4.6f, mass = 350f, metallic = 0.3f },
+        new PropDef{ name = "ConcreteBarrier", destructible = true, length = 3.2f, health = 25f, instantBreakSpeed = 50f, debris = 7, chips = 16, mass = 300f },
+        new PropDef{ name = "CrateStack", destructible = true, length = 2.6f, health = 6f, instantBreakSpeed = 15f, debris = 9, chips = 12, mass = 60f },
+        new PropDef{ name = "OilBarrels", destructible = true, length = 2.2f, health = 5f, instantBreakSpeed = 20f, debris = 6, chips = 6, mass = 90f, explosionRadius = 8f, metallic = 0.3f },
+        new PropDef{ name = "BrokenTrafficLight", destructible = true, height = 6f, length = 5f, health = 8f, instantBreakSpeed = 25f, debris = 5, chips = 4, mass = 120f, footprintCollider = true, metallic = 0.3f },
+        new PropDef{ name = "WoodBarricade", destructible = true, length = 4.2f, health = 10f, instantBreakSpeed = 25f, debris = 8, chips = 12, mass = 80f },
+        new PropDef{ name = "RuinedBusStop", destructible = true, length = 5f, health = 15f, instantBreakSpeed = 35f, debris = 9, chips = 14, mass = 150f, metallic = 0.2f },
     };
 
     static readonly Dictionary<string, GameObject> prefabs = new Dictionary<string, GameObject>();
@@ -118,6 +121,7 @@ public static class RuinedCityBuilder
         PlaceCars();
         SetupCameraAndLighting();
         SetupHUD();
+        SetupRound();
         BakeNavMesh(city);
 
         EditorSceneManager.MarkSceneDirty(scene);
@@ -273,6 +277,7 @@ public static class RuinedCityBuilder
         GameObject explosion = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Effects/Explosion/BigExplosion.prefab");
         AudioClip boom = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/CarBoom.mp3");
         AudioClip hit = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Sounds/CarHit.mp3");
+        Material dustMat = MakeTransparentMaterial("Dust", "Universal Render Pipeline/Particles/Unlit", MakeDustTexture(), Color.white, false);
 
         foreach(PropDef def in Defs){
             GameObject model = AssetDatabase.LoadAssetAtPath<GameObject>(ModelsDir + "/" + def.name + ".glb");
@@ -305,11 +310,13 @@ public static class RuinedCityBuilder
 
             // Пивот - в центре основания: объекты ставятся на землю просто по позиции.
             b = RendererBounds(visual);
-            float sink = def.destructible ? 0.02f : 0.15f;
+            // Толкаемые объекты (с Rigidbody) чуть приподняты, чтобы на старте не выталкивались из земли.
+            float sink = def.pushable ? -0.03f : def.destructible ? 0.02f : 0.15f;
             visual.transform.localPosition = new Vector3(-b.center.x, -b.min.y - sink, -b.center.z);
             b = RendererBounds(visual);
 
-            int layer = def.destructible ? DestructibleLayer : ObstaclesLayer;
+            bool soft = def.destructible || def.pushable;
+            int layer = soft ? DestructibleLayer : ObstaclesLayer;
 
             if(def.meshCollider){
                 foreach(MeshFilter mf in visual.GetComponentsInChildren<MeshFilter>()){
@@ -327,14 +334,28 @@ public static class RuinedCityBuilder
                 DestructibleProp prop = root.AddComponent<DestructibleProp>();
                 prop.health = def.health;
                 prop.instantBreakSpeed = def.instantBreakSpeed;
-                prop.debrisCount = def.debris;
+                prop.fragmentCount = def.debris;
+                prop.chipCount = def.chips;
+                prop.mass = def.mass;
+                prop.dustMaterial = dustMat;
                 prop.explosionRadius = def.explosionRadius;
                 prop.breakEffect = def.explosionRadius > 0f ? explosion : null;
                 prop.breakSound = def.explosionRadius > 0f ? boom : hit;
             }
 
+            // Брошенные машины: лёгкие (машина игрока - около тонны), толкаются и мнутся.
+            if(def.pushable){
+                Rigidbody body = root.AddComponent<Rigidbody>();
+                body.mass = def.mass;
+                body.linearDamping = 0.4f;
+                body.angularDamping = 0.8f;
+                body.interpolation = RigidbodyInterpolation.Interpolate;
+                body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+                root.AddComponent<PropDeformation>();
+            }
+
             SetLayerRecursively(root, layer);
-            if(!def.destructible){
+            if(!soft){
                 foreach(Transform t in root.GetComponentsInChildren<Transform>()){
                     GameObjectUtility.SetStaticEditorFlags(t.gameObject, StaticEditorFlags.BatchingStatic | StaticEditorFlags.OccluderStatic | StaticEditorFlags.OccludeeStatic);
                 }
@@ -439,6 +460,64 @@ public static class RuinedCityBuilder
             SetLayerRecursively(root, 2); // Ignore Raycast
             SavePrefab(root, prefabName);
         }
+    }
+
+    // Клуб пыли: мягкое пятно с рваным краем (шум по углу), чтобы частицы не выглядели кружками.
+    static Texture2D MakeDustTexture()
+    {
+        const int size = 128;
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        var random = new System.Random(7);
+        float[] lobes = new float[16];
+        for(int i = 0; i < lobes.Length; i++) lobes[i] = 0.75f + (float)random.NextDouble() * 0.25f;
+        for(int y = 0; y < size; y++){
+            for(int x = 0; x < size; x++){
+                Vector2 p = new Vector2(x + 0.5f - size * 0.5f, y + 0.5f - size * 0.5f) / (size * 0.5f);
+                float angle = (Mathf.Atan2(p.y, p.x) / (Mathf.PI * 2f) + 1f) % 1f * lobes.Length;
+                int i0 = (int)angle % lobes.Length, i1 = (i0 + 1) % lobes.Length;
+                float radius = Mathf.Lerp(lobes[i0], lobes[i1], angle - Mathf.Floor(angle));
+                float d = p.magnitude / radius;
+                float alpha = Mathf.Clamp01(1f - d);
+                alpha = alpha * alpha * (0.75f + 0.25f * Mathf.PerlinNoise(x * 0.09f, y * 0.09f));
+                tex.SetPixel(x, y, new Color(1f, 1f, 1f, alpha));
+            }
+        }
+        tex.Apply();
+        string path = GeneratedDir + "/DustPuff.png";
+        File.WriteAllBytes(path, tex.EncodeToPNG());
+        Object.DestroyImmediate(tex);
+        AssetDatabase.ImportAsset(path);
+        var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+        importer.alphaIsTransparency = true;
+        importer.wrapMode = TextureWrapMode.Clamp;
+        importer.SaveAndReimport();
+        return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+    }
+
+    // Раунд на 3 минуты с возрождением. Точки возрождения - перекрёстки (кроме центра площади, там
+    // груда обломков), на которых ничего не стоит.
+    static void SetupRound()
+    {
+        var points = new List<Vector3>();
+        foreach(float sx in StreetLines){
+            foreach(float sz in StreetLines){
+                if(sx == 0f && sz == 0f) continue;
+                bool blocked = false;
+                foreach(Vector3 o in occupied){
+                    float dx = o.x - sx, dz = o.y - sz;
+                    if(dx * dx + dz * dz < (o.z + 4f) * (o.z + 4f)){ blocked = true; break; }
+                }
+                // Точки спавна машин сами по себе заняты в occupied - их оставляем.
+                foreach(Vector3 sp in SpawnPoints){
+                    if(Mathf.Approximately(sp.x, sx) && Mathf.Approximately(sp.y, sz)) blocked = false;
+                }
+                if(!blocked) points.Add(new Vector3(sx, 0f, sz));
+            }
+        }
+
+        var go = new GameObject("ArenaRound");
+        ArenaRound round = go.AddComponent<ArenaRound>();
+        round.spawnPoints = points.ToArray();
     }
 
     // Мягкое светящееся кольцо под бонусом.

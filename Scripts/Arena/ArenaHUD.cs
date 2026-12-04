@@ -31,6 +31,7 @@ public class ArenaHUD : MonoBehaviour
 
     class EnemyEntry
     {
+        public string carName;
         public PrometeoCarController car;
         public CarHealth health;
         public Color color;
@@ -40,6 +41,7 @@ public class ArenaHUD : MonoBehaviour
         public RectTransform rowHealthFill;
         public TMP_Text rowName;
         public TMP_Text rowFrags;
+        public TMP_Text rowDeaths;
         public CanvasGroup rowGroup;
         public bool wasDead;
     }
@@ -87,7 +89,11 @@ public class ArenaHUD : MonoBehaviour
     TMP_Text speedValue;
     RectTransform radarPlayer;
     RectTransform radarRoot;
-    TMP_Text enemiesLeftText;
+    TMP_Text playerDeathsText;
+    TMP_Text timerText;
+    GameObject deathOverlay;
+    TMP_Text deathCountdown;
+    GameObject leaderboardScreen;
     RectTransform scoreboard;
     RectTransform toastRoot;
     RectTransform markersRoot;
@@ -123,11 +129,16 @@ public class ArenaHUD : MonoBehaviour
         }
 
         ArenaPickup.PickedUp += OnPickedUp;
+        ArenaRound.CarRespawned += OnCarRespawned;
+        ArenaRound.RoundEnded += OnRoundEnded;
+        if(ArenaRound.Instance != null) BuildRoundUI();
     }
 
     void OnDestroy()
     {
         ArenaPickup.PickedUp -= OnPickedUp;
+        ArenaRound.CarRespawned -= OnCarRespawned;
+        ArenaRound.RoundEnded -= OnRoundEnded;
     }
 
     // Машины регистрируются в PrometeoCarController.AllCars в OnEnable - к Start() все уже там.
@@ -141,7 +152,7 @@ public class ArenaHUD : MonoBehaviour
                 playerCar = car;
                 continue;
             }
-            var entry = new EnemyEntry{ car = car, health = car.GetComponent<CarHealth>(), color = enemyColors[colorIndex++ % enemyColors.Length] };
+            var entry = new EnemyEntry{ carName = car.name, car = car, health = car.GetComponent<CarHealth>(), color = enemyColors[colorIndex++ % enemyColors.Length] };
             enemies.Add(entry);
         }
 
@@ -284,17 +295,16 @@ public class ArenaHUD : MonoBehaviour
     {
         const float rowHeight = 32f;
         float height = 64f + rowHeight * (enemies.Count + (playerCar != null ? 1 : 0)) + 10f;
-        scoreboard = Panel("Scoreboard", canvasRect, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(30f, -30f), new Vector2(380f, height));
+        scoreboard = Panel("Scoreboard", canvasRect, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(30f, -30f), new Vector2(430f, height));
 
-        TMP_Text title = Txt("Title", scoreboard, "СОПЕРНИКИ", 17, DimTextColor, TextAlignmentOptions.TopLeft);
-        Place(title.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(22f, -16f), new Vector2(200f, 24f));
+        TMP_Text title = Txt("Title", scoreboard, "ТАБЛИЦА", 17, DimTextColor, TextAlignmentOptions.TopLeft);
+        Place(title.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(22f, -18f), new Vector2(200f, 24f));
         title.characterSpacing = 6f;
 
-        enemiesLeftText = Txt("Left", scoreboard, "", 34, AccentColor, TextAlignmentOptions.TopRight, numberFontAsset);
-        Place(enemiesLeftText.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-22f, -6f), new Vector2(150f, 44f));
-
         TMP_Text fragsHeader = Txt("Frags Header", scoreboard, "ФРАГИ", 12, DimTextColor, TextAlignmentOptions.Right);
-        Place(fragsHeader.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-22f, -46f), new Vector2(80f, 16f));
+        Place(fragsHeader.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-78f, -44f), new Vector2(60f, 16f));
+        TMP_Text deathsHeader = Txt("Deaths Header", scoreboard, "СМЕРТИ", 12, DimTextColor, TextAlignmentOptions.Right);
+        Place(deathsHeader.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-18f, -44f), new Vector2(60f, 16f));
 
         float y = -64f;
         if(playerCar != null){
@@ -305,7 +315,9 @@ public class ArenaHUD : MonoBehaviour
             Place(name.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(50f, 0f), new Vector2(220f, rowHeight));
             name.fontStyle = FontStyles.Bold;
             playerFragsText = Txt("Frags", row, "0", 26, AccentColor, TextAlignmentOptions.Right, numberFontAsset);
-            Place(playerFragsText.rectTransform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-22f, 0f), new Vector2(60f, rowHeight));
+            Place(playerFragsText.rectTransform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-78f, 0f), new Vector2(60f, rowHeight));
+            playerDeathsText = Txt("Deaths", row, "0", 26, DimTextColor, TextAlignmentOptions.Right, numberFontAsset);
+            Place(playerDeathsText.rectTransform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-22f, 0f), new Vector2(60f, rowHeight));
             y -= rowHeight;
         }
 
@@ -325,7 +337,9 @@ public class ArenaHUD : MonoBehaviour
             Stretch(e.rowHealthFill);
 
             e.rowFrags = Txt("Frags", row, "0", 26, Color.white, TextAlignmentOptions.Right, numberFontAsset);
-            Place(e.rowFrags.rectTransform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-22f, 0f), new Vector2(60f, rowHeight));
+            Place(e.rowFrags.rectTransform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-78f, 0f), new Vector2(60f, rowHeight));
+            e.rowDeaths = Txt("Deaths", row, "0", 26, DimTextColor, TextAlignmentOptions.Right, numberFontAsset);
+            Place(e.rowDeaths.rectTransform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-22f, 0f), new Vector2(60f, rowHeight));
             y -= rowHeight;
         }
     }
@@ -405,6 +419,7 @@ public class ArenaHUD : MonoBehaviour
 
         RectTransform button = Img("Restart Button", card, RoundedSprite(), color).rectTransform;
         Place(button, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 40f), new Vector2(320f, 76f));
+        button.GetComponent<Image>().raycastTarget = true;
         Button btn = button.gameObject.AddComponent<Button>();
         ColorBlock colors = btn.colors;
         colors.highlightedColor = new Color(1.15f, 1.15f, 1.15f);
@@ -441,6 +456,171 @@ public class ArenaHUD : MonoBehaviour
         UpdateEnemies();
         UpdateToasts();
         UpdateEndScreens();
+        UpdateRound();
+    }
+
+    // ------------------------------------------------------------------ раунд (ArenaRound)
+
+    void BuildRoundUI()
+    {
+        RectTransform timerPanel = Panel("Timer", canvasRect, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -24f), new Vector2(210f, 74f));
+        timerText = Txt("Time", timerPanel, "3:00", 60, Color.white, TextAlignmentOptions.Center, numberFontAsset);
+        Stretch(timerText.rectTransform);
+        TMP_Text caption = Txt("Caption", timerPanel, "РАУНД", 11, DimTextColor, TextAlignmentOptions.Center);
+        Place(caption.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 1f), new Vector2(0f, -4f), new Vector2(120f, 16f));
+        caption.characterSpacing = 6f;
+
+        // Пока машина игрока уничтожена - затемнение и обратный отсчёт до возрождения.
+        RectTransform overlay = NewRect("Death Overlay", canvasRect, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+        Stretch(Img("Dim", overlay, null, new Color(0.25f, 0f, 0f, 0.35f)).rectTransform);
+        TMP_Text title = Txt("Title", overlay, "ВЫ УНИЧТОЖЕНЫ", 72, new Color(1f, 0.32f, 0.25f), TextAlignmentOptions.Center);
+        Place(title.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 40f), new Vector2(1000f, 100f));
+        title.fontStyle = FontStyles.Bold;
+        title.characterSpacing = 6f;
+        deathCountdown = Txt("Countdown", overlay, "", 30, Color.white, TextAlignmentOptions.Center);
+        Place(deathCountdown.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -30f), new Vector2(800f, 50f));
+        deathOverlay = overlay.gameObject;
+        deathOverlay.SetActive(false);
+
+        // Сообщения сдвигаем под таймер.
+        toastRoot.anchoredPosition = new Vector2(0f, -116f);
+    }
+
+    void UpdateRound()
+    {
+        ArenaRound round = ArenaRound.Instance;
+        if(round == null || timerText == null) return;
+        if(leaderboardScreen != null) FadeIn(leaderboardScreen);
+
+        int seconds = Mathf.CeilToInt(round.TimeLeft);
+        timerText.text = (seconds / 60) + ":" + (seconds % 60).ToString("00");
+        timerText.color = seconds <= 10 && !round.IsOver
+            ? Color.Lerp(Color.white, new Color(1f, 0.3f, 0.25f), Mathf.PingPong(Time.time * 2f, 1f))
+            : Color.white;
+
+        bool playerDead = playerHealth != null && playerHealth.isDead && !round.IsOver;
+        deathOverlay.SetActive(playerDead);
+        if(playerDead && playerCar != null){
+            deathCountdown.text = "Возрождение через " + Mathf.CeilToInt(round.RespawnTimeLeft(playerCar.name));
+        }
+    }
+
+    // Машина возродилась новым экземпляром - переключаем на него строку таблицы, стрелку радара и
+    // (если это игрок) прочность, спидометр и оружие.
+    void OnCarRespawned(PrometeoCarController oldCar, PrometeoCarController newCar)
+    {
+        if(oldCar == playerCar || (playerCar == null && newCar.GetComponent<CarRole>()?.isPlayer == true)){
+            playerCar = newCar;
+            playerHealth = newCar.GetComponent<CarHealth>();
+            playerNitro = newCar.GetComponent<CarNitro>();
+            playerGuns = newCar.GetComponent<CarMachineGuns>();
+            playerMines = newCar.GetComponent<CarMineDropper>();
+            playerJump = newCar.GetComponent<CarJumpBooster>();
+            foreach(WeaponSlot slot in new[]{ nitroSlot, gunsSlot, minesSlot, jumpSlot }){
+                if(slot != null) slot.lastValue = -1;
+            }
+            trailRatio = 1f;
+            ShowToast("ВЫ СНОВА В ИГРЕ", AccentColor);
+            return;
+        }
+
+        foreach(EnemyEntry e in enemies){
+            if(e.car == oldCar || e.carName == newCar.name){
+                e.car = newCar;
+                e.health = newCar.GetComponent<CarHealth>();
+                e.wasDead = false;
+                return;
+            }
+        }
+    }
+
+    // Конец раунда: таблица лидеров с местами, фрагами и смертями.
+    void OnRoundEnded()
+    {
+        ArenaRound round = ArenaRound.Instance;
+        if(round == null || leaderboardScreen != null) return;
+
+        List<ArenaRound.Standing> standings = round.GetStandings();
+        int playerPlace = standings.FindIndex(s => s.isPlayer) + 1;
+        bool won = playerPlace == 1;
+
+        const float rowHeight = 46f;
+        RectTransform root = NewRect("Leaderboard", canvasRect, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+        root.gameObject.AddComponent<CanvasGroup>().alpha = 0f;
+        Stretch(Img("Dim", root, null, new Color(0f, 0f, 0f, 0.72f)).rectTransform);
+
+        float height = 250f + standings.Count * rowHeight + 120f;
+        RectTransform card = Panel("Card", root, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(760f, height));
+
+        Color titleColor = won ? new Color(1f, 0.82f, 0.25f) : AccentColor;
+        RectTransform stripe = Img("Stripe", card, RoundedSprite(), titleColor).rectTransform;
+        stripe.anchorMin = new Vector2(0f, 1f);
+        stripe.anchorMax = new Vector2(1f, 1f);
+        stripe.pivot = new Vector2(0.5f, 1f);
+        stripe.offsetMin = new Vector2(40f, -10f);
+        stripe.offsetMax = new Vector2(-40f, -4f);
+
+        TMP_Text title = Txt("Title", card, won ? "ПОБЕДА" : playerPlace + " МЕСТО", 110, titleColor, TextAlignmentOptions.Center, numberFontAsset);
+        Place(title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -24f), new Vector2(700f, 130f));
+        title.characterSpacing = 8f;
+        TMP_Text subtitle = Txt("Subtitle", card, "Раунд окончен · таблица лидеров", 22, DimTextColor, TextAlignmentOptions.Center);
+        Place(subtitle.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -156f), new Vector2(700f, 30f));
+
+        TMP_Text fragsHeader = Txt("Frags Header", card, "ФРАГИ", 13, DimTextColor, TextAlignmentOptions.Right);
+        Place(fragsHeader.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-150f, -206f), new Vector2(90f, 18f));
+        TMP_Text deathsHeader = Txt("Deaths Header", card, "СМЕРТИ", 13, DimTextColor, TextAlignmentOptions.Right);
+        Place(deathsHeader.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-50f, -206f), new Vector2(90f, 18f));
+
+        float y = -230f;
+        for(int i = 0; i < standings.Count; i++){
+            ArenaRound.Standing s = standings[i];
+            RectTransform row = NewRect("Row " + s.name, card, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(-60f, rowHeight - 6f));
+            Image bg = row.gameObject.AddComponent<Image>();
+            bg.sprite = RoundedSprite();
+            bg.type = UnityEngine.UI.Image.Type.Sliced;
+            bg.color = s.isPlayer ? new Color(AccentColor.r, AccentColor.g, AccentColor.b, 0.22f) : new Color(1f, 1f, 1f, i % 2 == 0 ? 0.05f : 0.02f);
+            bg.raycastTarget = false;
+
+            Color placeColor = i == 0 ? new Color(1f, 0.84f, 0.2f) : i == 1 ? new Color(0.8f, 0.82f, 0.86f) : i == 2 ? new Color(0.85f, 0.55f, 0.3f) : Color.white;
+            TMP_Text place = Txt("Place", row, (i + 1).ToString(), 34, placeColor, TextAlignmentOptions.Center, numberFontAsset);
+            Place(place.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(14f, 0f), new Vector2(40f, rowHeight));
+
+            Image icon = Img("Icon", row, s.isPlayer ? CircleSprite() : TriangleSprite(), ColorOfCar(s.name));
+            Place(icon.rectTransform, new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(76f, 0f), s.isPlayer ? new Vector2(14f, 14f) : new Vector2(16f, 18f));
+
+            TMP_Text name = Txt("Name", row, s.isPlayer ? "ВЫ · " + s.name : s.name, 24, Color.white, TextAlignmentOptions.Left);
+            Place(name.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(98f, 0f), new Vector2(360f, rowHeight));
+            if(s.isPlayer) name.fontStyle = FontStyles.Bold;
+
+            TMP_Text frags = Txt("Frags", row, s.frags.ToString(), 34, AccentColor, TextAlignmentOptions.Right, numberFontAsset);
+            Place(frags.rectTransform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-120f, 0f), new Vector2(80f, rowHeight));
+            TMP_Text deaths = Txt("Deaths", row, s.deaths.ToString(), 34, DimTextColor, TextAlignmentOptions.Right, numberFontAsset);
+            Place(deaths.rectTransform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-20f, 0f), new Vector2(80f, rowHeight));
+            y -= rowHeight;
+        }
+
+        RectTransform button = Img("Restart Button", card, RoundedSprite(), titleColor).rectTransform;
+        Place(button, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 36f), new Vector2(320f, 70f));
+        Image buttonImage = button.GetComponent<Image>();
+        buttonImage.raycastTarget = true;
+        Button btn = button.gameObject.AddComponent<Button>();
+        btn.targetGraphic = buttonImage;
+        btn.onClick.AddListener(() => { if(gameManager != null) gameManager.RestartScene(); });
+        TMP_Text label = Txt("Label", button, "ИГРАТЬ СНОВА", 26, new Color(0.08f, 0.08f, 0.1f), TextAlignmentOptions.Center);
+        Stretch(label.rectTransform);
+        label.fontStyle = FontStyles.Bold;
+        label.characterSpacing = 4f;
+
+        leaderboardScreen = root.gameObject;
+        deathOverlay.SetActive(false);
+    }
+
+    Color ColorOfCar(string carName)
+    {
+        foreach(EnemyEntry e in enemies){
+            if(e.carName == carName) return e.color;
+        }
+        return Color.white;
     }
 
     void UpdateHealth()
@@ -526,13 +706,14 @@ public class ArenaHUD : MonoBehaviour
 
             if(dead && !e.wasDead){
                 e.wasDead = true;
-                string carName = e.car != null ? e.car.name : "Соперник";
+                string carName = e.carName;
                 if(playerFrags > lastPlayerFrags) ShowToast("ВЫ УНИЧТОЖИЛИ " + carName.ToUpper(), AccentColor);
                 else ShowToast(carName.ToUpper() + " УНИЧТОЖЕН", e.color);
             }
 
             if(e.car != null){
-                e.rowFrags.text = FragBoard.GetFrags(e.car.name).ToString();
+                e.rowFrags.text = FragBoard.GetFrags(e.carName).ToString();
+                if(ArenaRound.Instance != null) e.rowDeaths.text = ArenaRound.Instance.DeathsOf(e.carName).ToString();
             }
             float hp = dead || e.health == null ? 0f : Mathf.Clamp01(e.health.currentHealth / e.health.maxHealth);
             e.rowHealthFill.anchorMax = new Vector2(hp, 1f);
@@ -545,7 +726,7 @@ public class ArenaHUD : MonoBehaviour
 
         lastPlayerFrags = playerFrags;
         if(playerFragsText != null) playerFragsText.text = playerFrags.ToString();
-        enemiesLeftText.text = alive + " / " + enemies.Count;
+        if(playerDeathsText != null && ArenaRound.Instance != null && playerCar != null) playerDeathsText.text = ArenaRound.Instance.DeathsOf(playerCar.name).ToString();
     }
 
     // Стрелка на радаре: направление - куда ехать к врагу относительно экрана, расстояние от

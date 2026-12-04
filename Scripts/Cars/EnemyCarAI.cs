@@ -33,6 +33,9 @@ public class EnemyCarAI : MonoBehaviour
     public float reverseCheckDistance = 6f;
     [Tooltip("Слои препятствий. По умолчанию Everything - стены обнаруживаются вне зависимости от того, на каком они слое; другие машины из объезда исключаются отдельно в коде, они не считаются препятствием")]
     public LayerMask obstacleAvoidMask = ~0;
+    [Tooltip("Вероятность (0-1), что бот заметит конкретный разрушаемый объект или брошенную машину и объедет их. Не заметил - едет насквозь")]
+    [Range(0f, 1f)]
+    public float softObstacleNoticeChance = 0.5f;
 
     [Header("Навигация по NavMesh (городские арены)")]
     [Tooltip("Если на сцене есть NavMesh, AI объезжает здания по маршруту, а не упирается в них лучами. На сцене без NavMesh (обычная арена) автоматически работает прежний прямой таран")]
@@ -42,14 +45,20 @@ public class EnemyCarAI : MonoBehaviour
     [Tooltip("На каком расстоянии (м) точка маршрута считается пройденной и AI переключается на следующую")]
     public float waypointReachDistance = 6f;
 
-    [Header("Бонусы на карте (ArenaPickup)")]
-    [Tooltip("Ниже этой доли здоровья AI бросает таран и едет к ближайшей аптечке")]
+    [Header("Охота за бонусами (ArenaPickup)")]
+    [Tooltip("Дальше этого расстояния (м) бот бонус не видит")]
+    public float pickupSightRange = 45f;
+    [Tooltip("Слои, которые закрывают обзор на бонус (по умолчанию Obstacles - здания)")]
+    public LayerMask pickupSightBlockers = 1 << 6;
+    [Tooltip("Ниже этой доли здоровья бот начинает охотиться за аптечками - чем меньше здоровья, тем охотнее")]
     [Range(0f, 1f)]
-    public float healthSeekThreshold = 0.35f;
-    [Tooltip("В каком радиусе (м) AI ищет аптечку при низком здоровье")]
-    public float healthSeekRadius = 60f;
-    [Tooltip("Остальные бонусы AI подбирает по пути - если бонус ближе этого расстояния (м) и примерно впереди")]
-    public float grabNearbyRadius = 15f;
+    public float healthNeedThreshold = 0.7f;
+    [Tooltip("Если патронов меньше - бот считает, что они ему нужны")]
+    public int lowAmmoThreshold = 40;
+    [Tooltip("Как часто (сек) бот пересматривает, за каким бонусом ехать")]
+    public float pickupDecisionInterval = 0.5f;
+    [Tooltip("Сколько секунд максимум бот гонится за одним бонусом, прежде чем бросить")]
+    public float pickupChaseTimeout = 8f;
 
     [Header("Вождение в поворотах")]
     [Tooltip("Угол до цели (град.), выше которого AI дёргает ручник для резкого разворота")]
@@ -185,6 +194,9 @@ public class EnemyCarAI : MonoBehaviour
     float jumpDodgeCooldownTimer;
 
     CarHealth myHealth;
+    ArenaPickup chasedPickup;
+    float chaseGiveUpTime;
+    float pickupDecisionTimer;
 
     NavMeshPath navPath;
     Vector3[] pathCorners = new Vector3[0];
@@ -368,32 +380,77 @@ public class EnemyCarAI : MonoBehaviour
         DriveTowards(transform.position + finalDirection * 10f);
     }
 
-    // При низком здоровье - ближайшая аптечка в healthSeekRadius; иначе любой бонус совсем рядом
-    // и впереди по курсу (за ним не надо разворачиваться). null - едем к цели как обычно.
+    // Бонус, за которым бот едет сейчас (null - едем к цели как обычно). Решение пересматривается
+    // раз в pickupDecisionInterval, а за выбранным бонусом бот гонится не дольше pickupChaseTimeout -
+    // иначе мог бы вечно кружить вокруг бонуса, который не может взять.
     ArenaPickup FindPickupToGrab()
     {
-        if(ArenaPickup.Available.Count == 0) return null;
+        if(chasedPickup != null && (!chasedPickup.IsAvailable || Time.time > chaseGiveUpTime)){
+            chasedPickup = null;
+        }
 
-        if(myHealth == null) myHealth = GetComponent<CarHealth>();
-        bool lowHealth = myHealth != null && myHealth.currentHealth / myHealth.maxHealth < healthSeekThreshold;
+        pickupDecisionTimer -= Time.deltaTime;
+        if(pickupDecisionTimer > 0f) return chasedPickup;
+        pickupDecisionTimer = pickupDecisionInterval;
+
+        // Подобранный бонус мог добавить машине нитро/мины/прыжок, которых не было на старте.
+        if(nitro == null) nitro = GetComponent<CarNitro>();
+        if(mineDropper == null) mineDropper = GetComponent<CarMineDropper>();
+        if(jumpBooster == null) jumpBooster = GetComponent<CarJumpBooster>();
 
         ArenaPickup best = null;
-        float bestDistance = float.MaxValue;
+        float bestScore = 0.15f; // ниже - бонус не стоит того, чтобы отвлекаться от цели
         foreach(ArenaPickup pickup in ArenaPickup.Available){
+            float need = PickupNeed(pickup.type);
+            if(need <= 0f) continue;
+
             Vector3 toPickup = pickup.transform.position - transform.position;
             toPickup.y = 0f;
             float distance = toPickup.magnitude;
+            if(distance > pickupSightRange || !CanSee(pickup.transform.position)) continue;
 
-            bool wanted = lowHealth && pickup.type == ArenaPickup.PickupType.Health
-                ? distance < healthSeekRadius
-                : distance < grabNearbyRadius && Vector3.Angle(transform.forward, toPickup) < 50f;
-
-            if(wanted && distance < bestDistance){
-                bestDistance = distance;
+            // Нужнее и ближе - лучше. Бонус позади ценится меньше: за ним придётся разворачиваться.
+            float behindPenalty = Vector3.Dot(transform.forward, toPickup.normalized) < -0.3f ? 0.6f : 1f;
+            float score = need * behindPenalty / (1f + distance / 20f);
+            if(score > bestScore){
+                bestScore = score;
                 best = pickup;
             }
         }
-        return best;
+
+        if(best != chasedPickup){
+            chasedPickup = best;
+            chaseGiveUpTime = Time.time + pickupChaseTimeout;
+        }
+        return chasedPickup;
+    }
+
+    // Насколько боту нужен бонус этого типа (0 - не нужен совсем).
+    float PickupNeed(ArenaPickup.PickupType type)
+    {
+        switch(type){
+            case ArenaPickup.PickupType.Health:
+                if(myHealth == null) myHealth = GetComponent<CarHealth>();
+                if(myHealth == null) return 0f;
+                float ratio = myHealth.currentHealth / myHealth.maxHealth;
+                return ratio < healthNeedThreshold ? (1f - ratio) * 2f : 0f;
+            case ArenaPickup.PickupType.Nitro:
+                return nitro == null || !nitro.enabled || nitro.UsesLeft == 0 ? 0.6f : 0f;
+            case ArenaPickup.PickupType.MachineGun:
+                // Пулемёт без стволов на модели подобрать нельзя (см. ArenaPickup.Apply).
+                if(guns == null) return 0f;
+                return !guns.enabled || guns.ammoLeft < lowAmmoThreshold ? 0.7f : 0f;
+            case ArenaPickup.PickupType.Mines:
+                return mineDropper == null || !mineDropper.enabled || mineDropper.minesLeft == 0 ? 0.5f : 0f;
+            default:
+                return jumpBooster == null || !jumpBooster.enabled || jumpBooster.UsesLeft == 0 ? 0.4f : 0f;
+        }
+    }
+
+    bool CanSee(Vector3 point)
+    {
+        Vector3 eye = transform.position + Vector3.up * 1.2f;
+        return !Physics.Linecast(eye, point + Vector3.up, pickupSightBlockers, QueryTriggerInteraction.Ignore);
     }
 
     // Точка, к которой нужно рулить прямо сейчас. Если между AI и целью стоит здание, едем по
@@ -728,11 +785,27 @@ public class EnemyCarAI : MonoBehaviour
         foreach(RaycastHit hit in hits){
             // Столкнулись с другой машиной - это не препятствие для объезда, а потенциальная цель.
             if(hit.collider.GetComponentInParent<PrometeoCarController>() != null) continue;
-            // Разрушаемые объекты (ящики, бочки, баррикады) AI не объезжает, а таранит насквозь.
-            if(hit.collider.GetComponentInParent<DestructibleProp>() != null) continue;
+            // Разрушаемые объекты и брошенные машины - "мягкие" препятствия: каждый бот замечает
+            // конкретный объект лишь с вероятностью softObstacleNoticeChance, остальные таранит.
+            Component soft = hit.collider.GetComponentInParent<DestructibleProp>();
+            if(soft == null) soft = hit.collider.GetComponentInParent<PropDeformation>();
+            if(soft != null && !NoticesSoftObstacle(soft)) continue;
             return true;
         }
         return false;
+    }
+
+    // Решение "вижу / не вижу" постоянно для пары бот-объект (хеш от их ID), а не бросается заново
+    // каждый кадр - иначе бот дёргался бы, то объезжая ящик, то снова направляясь в него.
+    bool NoticesSoftObstacle(Component obstacle)
+    {
+        unchecked{
+            uint hash = (uint)(GetHashCode() * 73856093) ^ (uint)(obstacle.gameObject.GetHashCode() * 19349663);
+            hash ^= hash >> 13;
+            hash *= 0x5bd1e995;
+            hash ^= hash >> 15;
+            return (hash % 1000u) / 1000f < softObstacleNoticeChance;
+        }
     }
 
     // Ищет наиболее свободное направление позади машины (и сбоку), чтобы отъехать от стены/застревания.

@@ -91,7 +91,9 @@ public class GameManager : MonoBehaviour
 
     void Update()
     {
-        if(isGameOver) return;
+        // На арене с раундом на время (ArenaRound) машины возрождаются, а конец игры наступает по
+        // таймеру - этим управляет ArenaRound, а не проверки "игрок погиб / все враги уничтожены".
+        if(isGameOver || ArenaRound.Instance != null) return;
 
         if(playerHealth != null && playerHealth.isDead){
             ShowLose();

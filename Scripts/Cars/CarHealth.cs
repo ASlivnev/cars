@@ -200,9 +200,17 @@ public class CarHealth : MonoBehaviour
         }
     }
 
+    // До этого момента (Time.time) машина неуязвима - защита сразу после возрождения (ArenaRound).
+    [HideInInspector] public float invulnerableUntil;
+    public bool IsInvulnerable => Time.time < invulnerableUntil;
+
+    // Колёса, оторванные при уничтожении (DetachWheels) - они отцеплены от машины, поэтому
+    // ArenaRound удаляет их отдельно вместе с обломками.
+    public readonly List<GameObject> DetachedParts = new List<GameObject>();
+
     public void TakeDamage(float amount, CarHealth attacker = null)
     {
-        if(isDead) return;
+        if(isDead || IsInvulnerable) return;
 
         lastAttacker = attacker;
 
@@ -398,6 +406,7 @@ public class CarHealth : MonoBehaviour
             if(wheelMesh == null) continue;
 
             wheelMesh.transform.SetParent(null, true);
+            DetachedParts.Add(wheelMesh);
 
             SphereCollider wheelCollider = wheelMesh.GetComponent<Collider>() as SphereCollider;
             if(wheelCollider == null){
