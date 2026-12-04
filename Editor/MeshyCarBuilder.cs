@@ -33,14 +33,29 @@ public static class MeshyCarBuilder
         public bool spikedRear;         // колючая корма (SpikedRear): таранящий сзади сам получает урон
     }
 
+    // Доноры - копии исходных префабов машин проекта (Prefabs/Donors): физика, звуки, эффекты и
+    // оружие берутся оттуда, а сами исходные машины тоже пересобраны из моделей Meshy - чтобы у
+    // всех была одинаковая детализация (~3000 треугольников) и стиль.
+    const string SportDonor = "Donors/SportCarDonor", TruckDonor = "Donors/TruckCarDonor",
+        SmallDonor = "Donors/SmallCarDonor", LadaDonor = "Donors/LadaCarDonor";
+
     public static readonly CarDef[] Cars = {
-        new CarDef{ name = "Interceptor", donor = "SportCar", length = 4.9f },
-        new CarDef{ name = "Bukhanka", donor = "TruckCar", length = 4.4f },
-        new CarDef{ name = "Zaporozhets", donor = "SmallCar", length = 3.7f },
-        new CarDef{ name = "Kamikaze", donor = "SportCar", length = 5.5f, autoOrient = false, colliderWidth = 1.6f, gunsOnWings = true, kamikaze = true },
-        new CarDef{ name = "Rampage", donor = "TruckCar", length = 5.6f, spikedRear = true },
-        new CarDef{ name = "Magnetron", donor = "TruckCar", length = 6.4f, ability = typeof(MagnetAbility) },
-        new CarDef{ name = "Frosty", donor = "LadaCar", length = 4.8f, ability = typeof(IceTrailAbility) },
+        // бывшие машины проекта - по своим же донорам
+        new CarDef{ name = "SportCar", donor = SportDonor, length = 5.4f },
+        new CarDef{ name = "LadaCar", donor = LadaDonor, length = 4.3f },
+        new CarDef{ name = "SmallCar", donor = SmallDonor, length = 2.9f },
+        new CarDef{ name = "CadillacCar", donor = "Donors/CadillacCarDonor", length = 5.0f },
+        new CarDef{ name = "TruckCar", donor = TruckDonor, length = 5.4f },
+        new CarDef{ name = "LowRider", donor = "Donors/LowRiderDonor", length = 5.6f },
+        new CarDef{ name = "F1Car", donor = "Donors/F1CarDonor", length = 5.0f },
+        // машины Meshy
+        new CarDef{ name = "Interceptor", donor = SportDonor, length = 4.9f },
+        new CarDef{ name = "Bukhanka", donor = TruckDonor, length = 4.4f },
+        new CarDef{ name = "Zaporozhets", donor = SmallDonor, length = 3.7f },
+        new CarDef{ name = "Kamikaze", donor = SportDonor, length = 5.5f, autoOrient = false, colliderWidth = 1.6f, gunsOnWings = true, kamikaze = true },
+        new CarDef{ name = "Rampage", donor = TruckDonor, length = 5.6f, spikedRear = true },
+        new CarDef{ name = "Magnetron", donor = TruckDonor, length = 6.4f, ability = typeof(MagnetAbility) },
+        new CarDef{ name = "Frosty", donor = LadaDonor, length = 4.8f, ability = typeof(IceTrailAbility) },
     };
 
     [MenuItem("Tools/Arena/Build Meshy Cars")]
@@ -278,7 +293,7 @@ public static class MeshyCarBuilder
 
     // Колёса берутся из префаба машины проекта (меши Prometheus: у левых и правых колёс
     // свои, зеркальные), центр меша - в оси колеса, ось - вдоль X.
-    const string StandardWheelsPrefab = PrefabsDir + "/SportCar.prefab";
+    const string StandardWheelsPrefab = PrefabsDir + "/Donors/SportCarDonor.prefab";
 
     static void AddStandardWheel(Transform wheel, string wheelName, float radius, float width)
     {
@@ -604,7 +619,9 @@ public static class MeshyCarBuilder
 
                 Vector3 gunLocal = car.transform.InverseTransformPoint(gunBounds.center);
                 float side = gunLocal.x >= 0f ? 1f : -1f;
-                float gunHalfHeight = gunBounds.extents.y;
+                // Модель пулемёта (MachineGunBuilder) ниже куба-держателя: рукоять и короб уходят на
+                // ~0.15 м под ось - иначе ствол утопал бы в капоте.
+                float gunHalfHeight = Mathf.Max(gunBounds.extents.y, 0.16f);
                 float gunHalfLength = gunBounds.extents.z;
 
                 if(onWings){
