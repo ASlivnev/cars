@@ -56,6 +56,12 @@ public static class MachineGunBuilder
         model.layer = gun.gameObject.layer;
         model.transform.SetParent(gun, false);
         model.transform.localScale = new Vector3(1f / s.x, 1f / s.y, 1f / s.z) * s.z;
+        // Патронный короб у модели слева (-X): у левого ствола отражаем - короб к кузову, стволы наружу.
+        Transform car = gun.GetComponentInParent<CarRole>().transform;
+        if(car.InverseTransformPoint(gun.position).x < 0f){
+            Vector3 ls = model.transform.localScale;
+            model.transform.localScale = new Vector3(-ls.x, ls.y, ls.z);
+        }
         model.AddComponent<MeshFilter>().sharedMesh = body;
         var r = model.AddComponent<MeshRenderer>();
         r.sharedMaterials = new[]{ metal, olive };

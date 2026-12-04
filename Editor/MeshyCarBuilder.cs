@@ -274,7 +274,7 @@ public static class MeshyCarBuilder
         }
 
         float ground = RestWheelCenter(colliders[2], car.transform).y - colliders[2].radius;
-        FitGunsAndMines(car, bodyMesh, offset, def.gunsOnWings, ground);
+        FitGunsAndMines(car, bodyMesh, offset, def.gunsOnWings, ground, ground + frontRadius * 2f);
 
         if(def.ability != null && car.GetComponent(def.ability) == null) car.AddComponent(def.ability);
         if(def.spikedRear && car.GetComponent<SpikedRear>() == null) car.AddComponent<SpikedRear>();
@@ -598,11 +598,7 @@ public static class MeshyCarBuilder
     // Стволы пулемётов (у доноров это бруски по бокам передней части) ставятся каждый на своё
     // крыло новой машины: по высоте и ширине кузова в передней трети, носом чуть позади бампера.
     // Мины - за задний бампер.
-    // Выше этого (м над землёй) стволы не ставим: пули летят горизонтально, и с крыла высокой
-    // машины (мусоровоз, фургон) они проходили бы над кузовами соперников.
-    const float MaxGunHeight = 1.0f;
-
-    static void FitGunsAndMines(GameObject car, Mesh body, Vector3 offset, bool onWings, float ground)
+    static void FitGunsAndMines(GameObject car, Mesh body, Vector3 offset, bool onWings, float ground, float wheelTop)
     {
         Bounds b = body.bounds;
         b.center += offset;
@@ -629,30 +625,25 @@ public static class MeshyCarBuilder
                     continue;
                 }
 
-                // Крыло - передняя часть кузова сбоку. Зона узкая (8-25% длины от бампера), а высота -
-                // 85-й процентиль вершин, а не максимум: иначе у машин с коротким капотом в зону
-                // попадали лобовое стекло и зеркала, и ствол повисал над крылом.
-                float zFront = b.max.z - b.size.z * 0.08f, zBack = b.max.z - b.size.z * 0.25f;
-                var heights = new List<float>();
-                float edge = halfWidth * 0.8f;
+                // Крепление сбоку: ствол вдоль борта снаружи кузова, вплотную к нему, над колёсами
+                // (на уровне пояса кузова - пули идут в корпуса соперников), дуло чуть выступает за
+                // передний бампер. Борт ищем по вершинам кузова в полосе высоты и длины ствола.
+                float gunY = Mathf.Max(ground + 0.85f, wheelTop + gunHalfHeight + 0.04f);
+                float frontZ = float.MinValue;
                 foreach(Vector3 v in vertices){
                     Vector3 p = v + offset;
-                    if(p.z < zBack || p.z > zFront || p.x * side < halfWidth * 0.55f) continue;
-                    heights.Add(p.y);
+                    if(Mathf.Abs(p.y - gunY) < 0.25f) frontZ = Mathf.Max(frontZ, p.z);
+                }
+                if(frontZ == float.MinValue) frontZ = b.max.z;
+                float gunZ = frontZ + 0.12f - gunHalfLength;
+                float edge = 0f;
+                foreach(Vector3 v in vertices){
+                    Vector3 p = v + offset;
+                    if(Mathf.Abs(p.y - gunY) > 0.2f || p.z < gunZ - gunHalfLength || p.z > gunZ + gunHalfLength) continue;
                     edge = Mathf.Max(edge, p.x * side);
                 }
-                heights.Sort();
-                float fenderTop = heights.Count > 0 ? heights[(int)((heights.Count - 1) * 0.85f)] : b.min.y + b.size.y * 0.4f;
-
-                // Поверх крыла, ближе к краю кузова; передний конец ствола - у самого бампера. У высоких
-                // машин крыло выше MaxGunHeight - тогда ствол по бокам бампера, чуть выступая вперёд.
-                float gunY = fenderTop + gunHalfHeight;
-                float gunZ = b.max.z - gunHalfLength - b.size.z * 0.06f;
-                if(gunY > ground + MaxGunHeight){
-                    gunY = ground + MaxGunHeight;
-                    gunZ = b.max.z - gunHalfLength * 0.4f;
-                }
-                Vector3 target = new Vector3(side * (edge - 0.22f), gunY, gunZ);
+                if(edge <= 0f) edge = halfWidth;
+                Vector3 target = new Vector3(side * (edge + 0.07f), gunY, gunZ);
                 gun.transform.position += car.transform.TransformVector(target - gunLocal);
             }
         }
