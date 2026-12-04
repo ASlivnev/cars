@@ -300,6 +300,8 @@ MonoBehaviour:
   tireScreechSoundFullSpeed: 60
   tireScreechSoundMinVolumeFactor: 0.5
   tireScreechSoundMinPitch: 0.85
+  engineSoundFullVolumeSpeed: 40
+  soundMaxDistance: 70
   useTouchControls: 0
   throttleButton: {fileID: 0}
   reverseButton: {fileID: 0}
@@ -581,6 +583,7 @@ MonoBehaviour:
   jumpHeightInBodies: 4
   bodyHeight: 1
   maxUses: 1
+  unlimited: 0
   jumpSound: {fileID: 5012194782051564897}
 --- !u!1 &836862370356882510
 GameObject:
@@ -8372,6 +8375,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: -5754084199372789682, guid: bdd6c0f7183e24eb1b316d55fe08eb00, type: 3}
+      propertyPath: m_Mesh
+      value: 
+      objectReference: {fileID: 4300000, guid: e85669cee29164cad9ca6d029226f1e2, type: 2}
     - target: {fileID: 919132149155446097, guid: bdd6c0f7183e24eb1b316d55fe08eb00, type: 3}
       propertyPath: m_Name
       value: LADA07

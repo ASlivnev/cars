@@ -300,6 +300,8 @@ MonoBehaviour:
   tireScreechSoundFullSpeed: 60
   tireScreechSoundMinVolumeFactor: 0.5
   tireScreechSoundMinPitch: 0.85
+  engineSoundFullVolumeSpeed: 40
+  soundMaxDistance: 70
   useTouchControls: 0
   throttleButton: {fileID: 0}
   reverseButton: {fileID: 0}
@@ -581,6 +583,7 @@ MonoBehaviour:
   jumpHeightInBodies: 4
   bodyHeight: 1
   maxUses: 1
+  unlimited: 0
   jumpSound: {fileID: 8018133221253221362}
 --- !u!1 &836862370356882510
 GameObject:
@@ -1497,7 +1500,7 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2077481708272809950}
-  m_Mesh: {fileID: 3010718757664825005, guid: 2c403376ef1fe604d8de45d141d39b07, type: 3}
+  m_Mesh: {fileID: 4300000, guid: 1bbef5faf251241e7806c4ef30f47fd4, type: 2}
 --- !u!23 &4676782754994215813
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -1587,7 +1590,7 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 3386343362015136015}
-  m_Mesh: {fileID: 3950978165454200217, guid: 2c403376ef1fe604d8de45d141d39b07, type: 3}
+  m_Mesh: {fileID: 4300000, guid: ccba596f9b5534f859a526feb5e20ad7, type: 2}
 --- !u!23 &6139266636791369987
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -7462,7 +7465,7 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 6204759407096980703}
-  m_Mesh: {fileID: -922399708783296898, guid: 2c403376ef1fe604d8de45d141d39b07, type: 3}
+  m_Mesh: {fileID: 4300000, guid: 3790a33ce6f2e45c09e31cda7f37a1b0, type: 2}
 --- !u!23 &3679209736151578393
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -8067,7 +8070,7 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 8649133034589738184}
-  m_Mesh: {fileID: -4772344104055610487, guid: 2c403376ef1fe604d8de45d141d39b07, type: 3}
+  m_Mesh: {fileID: 4300000, guid: 878c209b5776841e7b4fab0850d43f95, type: 2}
 --- !u!23 &2214269414136525247
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -8372,10 +8375,26 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: -2543972838422007361, guid: 703605e004c574e289e8485ba4dba6ca, type: 3}
+      propertyPath: m_Mesh
+      value: 
+      objectReference: {fileID: 4300000, guid: 34695979a161349bf9876e180e8ee7ac, type: 2}
+    - target: {fileID: -2382230916609892283, guid: 703605e004c574e289e8485ba4dba6ca, type: 3}
+      propertyPath: m_Mesh
+      value: 
+      objectReference: {fileID: 4300000, guid: 6bf5112fd6b704f4d8c70e7c1e832c79, type: 2}
+    - target: {fileID: 3420473757943943234, guid: 703605e004c574e289e8485ba4dba6ca, type: 3}
+      propertyPath: m_Mesh
+      value: 
+      objectReference: {fileID: 4300000, guid: 1d2c91163307a43338a6511cd2c5dfbc, type: 2}
     - target: {fileID: 8771091787928289351, guid: 703605e004c574e289e8485ba4dba6ca, type: 3}
       propertyPath: m_Name
       value: SmallCar
       objectReference: {fileID: 0}
+    - target: {fileID: 8894073169764872478, guid: 703605e004c574e289e8485ba4dba6ca, type: 3}
+      propertyPath: m_Mesh
+      value: 
+      objectReference: {fileID: 4300000, guid: ece804c2d9d2f4aa5aa167e624d68803, type: 2}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []

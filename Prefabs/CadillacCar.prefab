@@ -300,6 +300,8 @@ MonoBehaviour:
   tireScreechSoundFullSpeed: 60
   tireScreechSoundMinVolumeFactor: 0.5
   tireScreechSoundMinPitch: 0.85
+  engineSoundFullVolumeSpeed: 40
+  soundMaxDistance: 70
   useTouchControls: 0
   throttleButton: {fileID: 0}
   reverseButton: {fileID: 0}
@@ -581,6 +583,7 @@ MonoBehaviour:
   jumpHeightInBodies: 4
   bodyHeight: 1
   maxUses: 1
+  unlimited: 0
   jumpSound: {fileID: 6510886894494787626}
 --- !u!1 &836862370356882510
 GameObject:
@@ -8320,6 +8323,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 261786959625234688}
     m_Modifications:
+    - target: {fileID: -2010147463356081844, guid: 302438f3e17a54f45aea8afeb51b552c, type: 3}
+      propertyPath: m_Mesh
+      value: 
+      objectReference: {fileID: 4300000, guid: 3820af7c8368649a796c8b3554cd9c8b, type: 2}
     - target: {fileID: 1359807540711761377, guid: 302438f3e17a54f45aea8afeb51b552c, type: 3}
       propertyPath: m_LocalScale.y
       value: 0.7686825
