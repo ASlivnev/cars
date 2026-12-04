@@ -435,7 +435,7 @@ public class ArenaHUD : MonoBehaviour
             : car.name == CarBalance.FrigateCar ? "ФРЕГАТ: БОРТОВЫЕ ПУЛЕМЁТЫ — ОГОНЬ ВЛЕВО [" + (touchMode ? "ВЛЕВО" : "Q") + "] И ВПРАВО [" + (touchMode ? "ВПРАВО" : "E") + "], ПАТРОНЫ БЕСКОНЕЧНЫ · ДРУГОГО ОРУЖИЯ И БОНУСОВ НЕТ"
             : car.name == CarBalance.ScoutCar ? "РАЗВЕДЧИК: БОНУСЫ ВИДНЫ НА РАДАРЕ, РАДАР ДАЛЬШЕ В " + (CarBalance.ScoutRadarRange / radarRange).ToString("0.#") + " РАЗА"
             : car.name == "Bronevik" ? "БРОНЕВИК: БЕСКОНЕЧНЫЙ ПУЛЕМЁТ · НИТРО, МИН, ПРЫЖКА И БОНУСОВ НЕТ"
-            : car.GetComponent<JammerAura>() != null ? "ГЛУШИЛКА: В РАДИУСЕ " + Mathf.RoundToInt(car.GetComponent<JammerAura>().radius) + " М ВРАГИ НЕ МОГУТ ПОЛЬЗОВАТЬСЯ ОРУЖИЕМ И СПОСОБНОСТЯМИ"
+            : car.GetComponent<JammerAura>() != null ? "ГЛУШИЛКА: В РАДИУСЕ " + Mathf.RoundToInt(car.GetComponent<JammerAura>().radius) + " М ВРАГИ БЕЗ ОРУЖИЯ И СПОСОБНОСТЕЙ, МАГНИТ И СИРЕНА ТУДА НЕ ДОСТАЮТ"
             : car.GetComponent<ToxicAura>() != null ? "ЯДОВИТОЕ ОБЛАКО: КТО РЯДОМ, ЗАРАЖАЕТСЯ — 3 С ПО −1 ПРОЧНОСТИ"
             : car.name == "CadillacCar" ? "КАТАФАЛК: ВМЕСТО МИН — ГРОБЫ, " + Mathf.RoundToInt(CarBalance.CoffinDamage) + " УРОНА"
             : car.name == "LadaCar" ? "ОСОБЕННОСТЬ: +" + CarBalance.LadaExtraAmmo + " ПАТРОНОВ К ПУЛЕМЁТУ"

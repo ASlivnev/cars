@@ -70,13 +70,14 @@ public abstract class CarAbility : MonoBehaviour
     protected abstract void End();
     protected abstract bool AiWantsToUse();
 
-    // Живые соперники в радиусе (без себя).
+    // Живые соперники в радиусе (без себя). Машины под защитой поля помех глушилки не в счёт.
     protected IEnumerable<PrometeoCarController> EnemiesWithin(float radius)
     {
         foreach(PrometeoCarController other in PrometeoCarController.AllCars){
             if(other == null || other == car) continue;
             CarHealth h = other.GetComponent<CarHealth>();
             if(h != null && h.isDead) continue;
+            if(JammerAura.Shields(other)) continue;
             if((other.transform.position - transform.position).sqrMagnitude <= radius * radius) yield return other;
         }
     }

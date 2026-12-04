@@ -23,6 +23,11 @@ public class SpikedRear : MonoBehaviour
     float rearZ;
     readonly Dictionary<CarHealth, float> lastHit = new Dictionary<CarHealth, float>();
 
+    // Все колючие машины на сцене - боты объезжают их корму (EnemyCarAI).
+    public static readonly List<SpikedRear> All = new List<SpikedRear>();
+    void OnEnable() => All.Add(this);
+    void OnDisable() => All.Remove(this);
+
     void Awake()
     {
         health = GetComponent<CarHealth>();

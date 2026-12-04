@@ -434,7 +434,7 @@ public class EnemyCarAI : MonoBehaviour
             desiredDirection = desiredDirection.sqrMagnitude > 0.01f ? desiredDirection.normalized : transform.forward;
         }
 
-        Vector3 combinedDirection = desiredDirection + ComputeSeparation() * separationWeight + ComputeMineAvoidance();
+        Vector3 combinedDirection = desiredDirection + ComputeSeparation() * separationWeight + ComputeMineAvoidance() + ComputeSpikeAvoidance();
         Vector3 finalDirection = combinedDirection.sqrMagnitude > 0.01f
             ? AvoidObstacles(combinedDirection.normalized)
             : transform.forward;
@@ -568,6 +568,7 @@ public class EnemyCarAI : MonoBehaviour
     {
         if(currentTarget == null || isKamikaze) return perceivedTargetPoint;
         if(guns != null && guns.broadside) return BroadsideAttackPoint();
+        if(BehindSpikedRear(currentTarget, out Vector3 aroundSpikes)) return aroundSpikes;
 
         Vector3 toMe = transform.position - currentTarget.position;
         toMe.y = 0f;
@@ -904,6 +905,46 @@ public class EnemyCarAI : MonoBehaviour
 
     // Мины впереди по курсу (в том числе свои - они взрываются под кем угодно) отталкивают бота в
     // сторону так же, как соседние машины. Чем ближе мина, тем сильнее отворот.
+    // ------------------------------------------------------------------ колючая корма (дикобраз)
+
+    // Цель с шипами на корме (SpikedRear), а бот сзади - таранить в корму нельзя (сам получит урон).
+    // Объезжаем: точка сбоку и впереди цели, на той стороне, где бот уже есть, - заход в борт.
+    bool BehindSpikedRear(Transform target, out Vector3 point)
+    {
+        point = Vector3.zero;
+        if(target == null || target.GetComponent<SpikedRear>() == null) return false;
+        Vector3 toMe = transform.position - target.position;
+        toMe.y = 0f;
+        float distance = toMe.magnitude;
+        if(distance > 45f || distance < 0.1f) return false;
+        if(Vector3.Dot(target.forward, toMe / distance) > -0.3f) return false;   // не сзади
+
+        float side = Vector3.Dot(target.right, toMe) >= 0f ? 1f : -1f;
+        point = target.position + target.right * side * (flankOffset + 2f) + target.forward * 5f;
+        return true;
+    }
+
+    // Любая колючая машина рядом (не только цель): если бот сзади неё и едет ей в корму -
+    // отворачивает в сторону, тем сильнее, чем ближе.
+    Vector3 ComputeSpikeAvoidance()
+    {
+        Vector3 push = Vector3.zero;
+        if(isKamikaze) return push;   // камикадзе взрывается от касания - шипы ему не помеха
+        foreach(SpikedRear spiked in SpikedRear.All){
+            if(spiked == null || spiked.transform.root == transform.root) continue;
+            Transform other = spiked.transform;
+            Vector3 toMe = transform.position - other.position;
+            toMe.y = 0f;
+            float distance = toMe.magnitude;
+            if(distance > 14f || distance < 0.1f) continue;
+            if(Vector3.Dot(other.forward, toMe / distance) > -0.3f) continue;     // не сзади
+            if(Vector3.Dot(transform.forward, -toMe / distance) < 0.4f) continue; // не к нему
+            float side = Vector3.Dot(other.right, toMe) >= 0f ? 1f : -1f;
+            push += other.right * side * (1f - distance / 14f) * 2.5f;
+        }
+        return push;
+    }
+
     Vector3 ComputeMineAvoidance()
     {
         Vector3 push = Vector3.zero;

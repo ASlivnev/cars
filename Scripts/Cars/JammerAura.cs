@@ -5,6 +5,8 @@ using UnityEngine;
 // нитро, стрелять, ставить мины, прыгать и применять спецспособность, а уже идущие форсаж и
 // способность обрываются. Ядовитое облако "Вонючки" в поле тоже не действует. Сама глушилка своим
 // оружием пользуется как обычно. Проверку IsJammed делает каждое оружие при срабатывании.
+// Чужие способности (магнит, сирена) на машины в поле - и на саму глушилку - тоже не действуют
+// (Shields, CarAbility.EnemiesWithin): поле работает и как щит от них.
 // Граница поля - голубое кольцо на земле, от машины к нему расходятся волны помех.
 public class JammerAura : MonoBehaviour
 {
@@ -37,6 +39,20 @@ public class JammerAura : MonoBehaviour
         Vector3 position = root.position;
         foreach(JammerAura jammer in Active){
             if(jammer == null || !jammer.Working || jammer.transform.root == root) continue;
+            Vector3 offset = position - jammer.transform.position;
+            offset.y = 0f;
+            if(offset.sqrMagnitude <= jammer.radius * jammer.radius) return true;
+        }
+        return false;
+    }
+
+    // Машина в поле любой живой глушилки, включая собственное, - чужие способности её не достают.
+    public static bool Shields(Component car)
+    {
+        if(car == null || Active.Count == 0) return false;
+        Vector3 position = car.transform.root.position;
+        foreach(JammerAura jammer in Active){
+            if(jammer == null || !jammer.Working) continue;
             Vector3 offset = position - jammer.transform.position;
             offset.y = 0f;
             if(offset.sqrMagnitude <= jammer.radius * jammer.radius) return true;
