@@ -334,6 +334,10 @@ MonoBehaviour:
   explosionSound: {fileID: 392123756202343377}
   collisionSound: {fileID: 606780249095727980}
   collisionSoundCooldown: 0.3
+  collisionSoundPitchRandomness: 0.15
+  collisionSoundFullImpactSpeed: 80
+  collisionSoundMinVolume: 0.4
+  collisionSoundMinPitch: 0.8
 --- !u!114 &5818925940957924495
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -448,6 +452,9 @@ MonoBehaviour:
   separationWeight: 0.8
   obstacleCheckDistance: 8
   obstacleSideOffset: 1.5
+  sideRayAngle: 35
+  obstacleAvoidTurnAngle: 50
+  reverseCheckDistance: 6
   obstacleAvoidMask:
     serializedVersion: 2
     m_Bits: 4294967295
@@ -460,7 +467,8 @@ MonoBehaviour:
   rubberBandUpdateInterval: 1
   stuckCheckInterval: 2
   minMoveDistance: 3
-  reverseDuration: 1
+  reverseDurationMin: 1
+  reverseDurationMax: 2
   reverseCooldown: 1.5
   clumpCheckRadius: 6
   clumpMinNearbyCars: 2
@@ -482,6 +490,9 @@ MonoBehaviour:
   mineDropChance: 0.5
   tailgateCheckDistance: 12
   tailgateAngleThreshold: 75
+  jumpDetectionRadius: 15
+  jumpClosingSpeedThreshold: 60
+  jumpDodgeCooldown: 2
 --- !u!114 &1570836716014493957
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -499,6 +510,7 @@ MonoBehaviour:
   enableNitro: 0
   enableMachineGuns: 0
   enableMines: 0
+  enableJumpBooster: 1
   hideWhenMachineGunsDisabled:
   - {fileID: 92730640155329106}
   - {fileID: 2012844487971917792}
@@ -7479,7 +7491,7 @@ Transform:
   m_GameObject: {fileID: 7045468751210077381}
   serializedVersion: 2
   m_LocalRotation: {x: -0.7071068, y: -0, z: -0, w: 0.7071068}
-  m_LocalPosition: {x: 0.8851747, y: -0.16999996, z: -1.56}
+  m_LocalPosition: {x: 1.317, y: -0.167, z: -1.56}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -7621,7 +7633,7 @@ Transform:
   m_GameObject: {fileID: 7045468751846977027}
   serializedVersion: 2
   m_LocalRotation: {x: -0.7071068, y: -0, z: -0, w: 0.7071068}
-  m_LocalPosition: {x: -0.8851747, y: -0.17, z: -1.56}
+  m_LocalPosition: {x: -0.8851747, y: -0.177, z: -1.56}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []

@@ -28,6 +28,12 @@ public class CarHealth : MonoBehaviour
     Dictionary<CarHealth, float> lastDamageTime = new Dictionary<CarHealth, float>();
     float lastObstacleDamageTime = -999f;
 
+    // Кто нанёс САМЫЙ ПОСЛЕДНИЙ урон - для таблицы фрагов. Перезаписывается на каждый вызов
+    // TakeDamage(), даже в null (урон без атакующего - столкновение со стеной/собственная мина) -
+    // так фраг в Die() достаётся именно тому, чей удар добил машину, а не тому, кто просто
+    // стрелял раньше.
+    CarHealth lastAttacker;
+
     [Header("Эффекты")]
     [SerializeField] GameObject deathEffect;
     [Tooltip("Во сколько раз темнеет цвет кузова при уничтожении (0 = чёрный, 1 = без изменений)")]
@@ -48,6 +54,14 @@ public class CarHealth : MonoBehaviour
     [SerializeField] AudioSource collisionSound;
     [Tooltip("Минимальный интервал между проигрываниями звука столкновения (сек) - чтобы звук не сыпался каждый кадр, пока машина прижата к стене/другой машине")]
     [SerializeField] float collisionSoundCooldown = 0.3f;
+    [Tooltip("Случайный разброс высоты тона звука удара в обе стороны от 1 (например 0.15 даёт диапазон 0.85-1.15) - у нас всего один звук удара, разброс pitch при каждом ударе мешает ему звучать монотонно одинаково")]
+    [SerializeField] float collisionSoundPitchRandomness = 0.15f;
+    [Tooltip("Скорость (км/ч), при которой звук удара достигает максимальной громкости и минимального (самого низкого) pitch - слабый скользящий удар звучит тише и выше, сильный лобовой - громче и ниже")]
+    [SerializeField] float collisionSoundFullImpactSpeed = 80f;
+    [Tooltip("Громкость звука удара на минимальной скорости удара (minDamageSpeed) - на collisionSoundFullImpactSpeed громкость всегда 1")]
+    [SerializeField] float collisionSoundMinVolume = 0.4f;
+    [Tooltip("Pitch звука удара на максимальной скорости удара (collisionSoundFullImpactSpeed), до применения collisionSoundPitchRandomness - на минимальной скорости удара pitch всегда 1")]
+    [SerializeField] float collisionSoundMinPitch = 0.8f;
     float lastCollisionSoundTime = -999f;
 
     void Awake()
@@ -121,7 +135,7 @@ public class CarHealth : MonoBehaviour
 
         float damagePercent = Mathf.Clamp01(mySpeed / speedFor100PercentDamage);
         float damage = target.maxHealth * damagePercent;
-        target.TakeDamage(damage);
+        target.TakeDamage(damage, this);
     }
 
     // Урон от удара о препятствие (obstacleLayer) - зависит от собственной скорости машины,
@@ -158,6 +172,15 @@ public class CarHealth : MonoBehaviour
         if(Time.time - lastCollisionSoundTime < collisionSoundCooldown) return;
         lastCollisionSoundTime = Time.time;
 
+        // Сила удара от 0 (minDamageSpeed) до 1 (collisionSoundFullImpactSpeed) - делает слабый
+        // скользящий удар тише и выше тоном, а сильный лобовой - громче и ниже, как и ожидаешь
+        // от настоящего столкновения разной силы.
+        float impactStrength = Mathf.InverseLerp(minDamageSpeed, collisionSoundFullImpactSpeed, impactSpeedKmH);
+        collisionSound.volume = Mathf.Lerp(collisionSoundMinVolume, 1f, impactStrength);
+
+        float basePitch = Mathf.Lerp(1f, collisionSoundMinPitch, impactStrength);
+        collisionSound.pitch = basePitch + Random.Range(-collisionSoundPitchRandomness, collisionSoundPitchRandomness);
+
         collisionSound.Play();
     }
 
@@ -177,9 +200,11 @@ public class CarHealth : MonoBehaviour
         }
     }
 
-    public void TakeDamage(float amount)
+    public void TakeDamage(float amount, CarHealth attacker = null)
     {
         if(isDead) return;
+
+        lastAttacker = attacker;
 
         currentHealth -= amount;
         DamagePopup.Show(transform.position + Vector3.up * 2.2f, amount);
@@ -193,6 +218,12 @@ public class CarHealth : MonoBehaviour
     {
         isDead = true;
         car.isPlayerControlled = false;
+
+        // Фраг засчитывается только если известен атакующий (столкновение с другой машиной,
+        // пуля) - смерть от стены или собственной мины ничей фраг не увеличивает.
+        if(lastAttacker != null){
+            FragBoard.AddFrag(lastAttacker.gameObject.name);
+        }
 
         EnemyCarAI ai = GetComponent<EnemyCarAI>();
         if(ai != null){

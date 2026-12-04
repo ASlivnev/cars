@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.AI;
 
 // Повесить на машину-соперника (тот же префаб, что у игрока, с компонентом PrometeoCarController).
 // При добавлении этого скрипта поле isPlayerControlled в PrometeoCarController автоматически
@@ -32,6 +33,14 @@ public class EnemyCarAI : MonoBehaviour
     public float reverseCheckDistance = 6f;
     [Tooltip("Слои препятствий. По умолчанию Everything - стены обнаруживаются вне зависимости от того, на каком они слое; другие машины из объезда исключаются отдельно в коде, они не считаются препятствием")]
     public LayerMask obstacleAvoidMask = ~0;
+
+    [Header("Навигация по NavMesh (городские арены)")]
+    [Tooltip("Если на сцене есть NavMesh, AI объезжает здания по маршруту, а не упирается в них лучами. На сцене без NavMesh (обычная арена) автоматически работает прежний прямой таран")]
+    public bool useNavMesh = true;
+    [Tooltip("Как часто (сек) пересчитывать маршрут до цели")]
+    public float pathRecalcInterval = 0.5f;
+    [Tooltip("На каком расстоянии (м) точка маршрута считается пройденной и AI переключается на следующую")]
+    public float waypointReachDistance = 6f;
 
     [Header("Вождение в поворотах")]
     [Tooltip("Угол до цели (град.), выше которого AI дёргает ручник для резкого разворота")]
@@ -150,6 +159,7 @@ public class EnemyCarAI : MonoBehaviour
     Vector3 reverseTargetDirection;
 
     float clumpTimer;
+    bool wasInClump;
     bool isRetreatingFromClump;
     Vector3 retreatDirection;
     Vector3 retreatStartPosition;
@@ -164,6 +174,12 @@ public class EnemyCarAI : MonoBehaviour
     float mineDropCooldownTimer;
 
     float jumpDodgeCooldownTimer;
+
+    NavMeshPath navPath;
+    Vector3[] pathCorners = new Vector3[0];
+    int pathCornerIndex;
+    float pathRecalcTimer;
+    bool directLineToTargetClear = true;
 
     // Реестр всех живых EnemyCarAI на карте - нужен, чтобы при выборе цели можно было
     // посчитать, сколько ботов уже атакует конкретную машину (см. CountAttackers).
@@ -324,7 +340,7 @@ public class EnemyCarAI : MonoBehaviour
     {
         UpdatePerceivedTarget();
 
-        Vector3 desiredDirection = perceivedTargetPoint - transform.position;
+        Vector3 desiredDirection = GetNavigationPoint(perceivedTargetPoint) - transform.position;
         desiredDirection.y = 0f;
         desiredDirection = desiredDirection.sqrMagnitude > 0.01f ? desiredDirection.normalized : transform.forward;
 
@@ -336,6 +352,57 @@ public class EnemyCarAI : MonoBehaviour
         if(isReversing) return;
 
         DriveTowards(transform.position + finalDirection * 10f);
+    }
+
+    // Точка, к которой нужно рулить прямо сейчас. Если между AI и целью стоит здание, едем по
+    // углам маршрута NavMesh; если путь до цели свободен (или NavMesh на сцене нет) - прямо в цель,
+    // как и раньше, чтобы таран с упреждением работал без изменений.
+    Vector3 GetNavigationPoint(Vector3 targetPoint)
+    {
+        if(!useNavMesh) return targetPoint;
+
+        pathRecalcTimer -= Time.deltaTime;
+        if(pathRecalcTimer <= 0f){
+            pathRecalcTimer = pathRecalcInterval;
+            RecalculatePath(targetPoint);
+        }
+
+        if(directLineToTargetClear || pathCorners.Length < 2) return targetPoint;
+
+        while(pathCornerIndex < pathCorners.Length - 1 && FlatDistance(transform.position, pathCorners[pathCornerIndex]) < waypointReachDistance){
+            pathCornerIndex++;
+        }
+
+        // Последний угол - это сама цель, к ней едем напрямую с упреждением.
+        if(pathCornerIndex >= pathCorners.Length - 1) return targetPoint;
+        return pathCorners[pathCornerIndex];
+    }
+
+    void RecalculatePath(Vector3 targetPoint)
+    {
+        Vector3 origin = transform.position + Vector3.up * 0.5f;
+        Vector3 toTarget = targetPoint - transform.position;
+        toTarget.y = 0f;
+        directLineToTargetClear = toTarget.sqrMagnitude < 0.01f || !IsRealObstacle(origin, toTarget.normalized, toTarget.magnitude);
+
+        pathCorners = new Vector3[0];
+        if(directLineToTargetClear) return;
+
+        if(navPath == null) navPath = new NavMeshPath();
+        if(!NavMesh.SamplePosition(transform.position, out NavMeshHit fromHit, 5f, NavMesh.AllAreas)) return;
+        if(!NavMesh.SamplePosition(targetPoint, out NavMeshHit toHit, 8f, NavMesh.AllAreas)) return;
+        if(!NavMesh.CalculatePath(fromHit.position, toHit.position, NavMesh.AllAreas, navPath)) return;
+        if(navPath.status == NavMeshPathStatus.PathInvalid) return;
+
+        pathCorners = navPath.corners;
+        pathCornerIndex = 1;
+    }
+
+    static float FlatDistance(Vector3 a, Vector3 b)
+    {
+        a.y = 0f;
+        b.y = 0f;
+        return Vector3.Distance(a, b);
     }
 
     // Отталкивание от соседних машин (кроме текущей цели - её как раз нужно таранить, а не
@@ -533,10 +600,6 @@ public class EnemyCarAI : MonoBehaviour
 
         jumpDodgeCooldownTimer = jumpDodgeCooldown;
 
-        // ВРЕМЕННЫЙ диагностический лог - удалить после того, как разберёмся, почему LowRider
-        // топчется на месте в роли противника.
-        Debug.Log($"[EnemyCarAI] {gameObject.name}: HandleJumpDodge вызывает TryJump()", this);
-
         jumpBooster.TryJump();
     }
 
@@ -614,10 +677,17 @@ public class EnemyCarAI : MonoBehaviour
 
     bool IsRealObstacle(Vector3 origin, Vector3 direction)
     {
-        RaycastHit[] hits = Physics.RaycastAll(origin, direction, obstacleCheckDistance, obstacleAvoidMask);
+        return IsRealObstacle(origin, direction, obstacleCheckDistance);
+    }
+
+    bool IsRealObstacle(Vector3 origin, Vector3 direction, float distance)
+    {
+        RaycastHit[] hits = Physics.RaycastAll(origin, direction, distance, obstacleAvoidMask);
         foreach(RaycastHit hit in hits){
             // Столкнулись с другой машиной - это не препятствие для объезда, а потенциальная цель.
             if(hit.collider.GetComponentInParent<PrometeoCarController>() != null) continue;
+            // Разрушаемые объекты (ящики, бочки, баррикады) AI не объезжает, а таранит насквозь.
+            if(hit.collider.GetComponentInParent<DestructibleProp>() != null) continue;
             return true;
         }
         return false;
@@ -746,15 +816,10 @@ public class EnemyCarAI : MonoBehaviour
         lastCheckPosition = transform.position;
         stuckCheckTimer = 0f;
 
-        // ВРЕМЕННЫЙ диагностический лог - удалить после того, как разберёмся, почему LowRider
-        // топчется на месте в роли противника.
-        Debug.Log($"[EnemyCarAI] {gameObject.name}: CheckIfStuck movedDistance={movedDistance:F2} (порог {minMoveDistance}), reverseCooldownTimer={reverseCooldownTimer:F2}, isReversing={isReversing}", this);
-
         if(movedDistance < minMoveDistance && reverseCooldownTimer <= 0f){
             isReversing = true;
             reverseTimer = Random.Range(reverseDurationMin, reverseDurationMax);
             reverseTargetDirection = FindBestReverseDirection();
-            Debug.Log($"[EnemyCarAI] {gameObject.name}: START REVERSE, reverseTimer={reverseTimer:F2}, direction={reverseTargetDirection}", this);
         }
     }
 
@@ -798,7 +863,14 @@ public class EnemyCarAI : MonoBehaviour
     // Кому не повезло - остаётся толкаться дальше и получит следующий шанс через clumpTimeToReact.
     void CheckClump()
     {
-        if(CountNearbyCars() >= clumpMinNearbyCars){
+        bool inClump = CountNearbyCars() >= clumpMinNearbyCars;
+        if(inClump){
+            // Как только AI оказался в толпе, сразу меняем цель на самую дальнюю живую машину,
+            // чтобы боты не кружились вокруг одной точки, а разъезжались по арене.
+            if(!wasInClump){
+                PickFarTarget();
+            }
+
             clumpTimer += Time.deltaTime;
             if(clumpTimer >= clumpTimeToReact){
                 clumpTimer = 0f;
@@ -806,8 +878,10 @@ public class EnemyCarAI : MonoBehaviour
                     StartRetreatFromClump();
                 }
             }
+            wasInClump = true;
         }else{
             clumpTimer = 0f;
+            wasInClump = false;
         }
     }
 

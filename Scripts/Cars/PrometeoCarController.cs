@@ -97,6 +97,18 @@ public class PrometeoCarController : MonoBehaviour
       public AudioSource carEngineSound; // This variable stores the sound of the car engine.
       public AudioSource tireScreechSound; // This variable stores the sound of the tire screech (when the car is drifting).
       float initialCarEngineSoundPitch; // Used to store the initial pitch of the car engine sound.
+      float initialTireScreechSoundVolume; // Used to store the initial volume of the tire screech sound.
+      // Мы используем для визга шин всего один звук, поэтому каждый раз, когда он начинает
+      // проигрываться заново (после Stop()/Play()), слегка меняем pitch и громкость в зависимости
+      // от скорости машины - иначе один и тот же клип будет звучать одинаково при каждом торможении/дрифте.
+      [Tooltip("Случайный разброс высоты тона звука визга шин в обе стороны от 1 при каждом новом проигрывании - у нас всего один звук, разброс pitch делает его не таким монотонным")]
+      public float tireScreechSoundPitchRandomness = 0.1f;
+      [Tooltip("Скорость (км/ч), на которой звук визга шин достигает максимальной громкости и pitch - на меньшей скорости звук тише и ниже тоном")]
+      public float tireScreechSoundFullSpeed = 60f;
+      [Tooltip("Множитель громкости звука визга шин на малой скорости (0 км/ч) относительно громкости, выставленной в AudioSource")]
+      public float tireScreechSoundMinVolumeFactor = 0.5f;
+      [Tooltip("Pitch звука визга шин на малой скорости (0 км/ч), до применения tireScreechSoundPitchRandomness - на tireScreechSoundFullSpeed pitch всегда 1")]
+      public float tireScreechSoundMinPitch = 0.85f;
 
     //CONTROLS
 
@@ -213,6 +225,9 @@ public class PrometeoCarController : MonoBehaviour
         // We save the initial pitch of the car engine sound.
         if(carEngineSound != null){
           initialCarEngineSoundPitch = carEngineSound.pitch;
+        }
+        if(tireScreechSound != null){
+          initialTireScreechSoundVolume = tireScreechSound.volume;
         }
 
         // We invoke 2 methods inside this script. CarSpeedUI() changes the text of the UI object that stores
@@ -420,6 +435,13 @@ public class PrometeoCarController : MonoBehaviour
           }
           if((isDrifting) || (isTractionLocked && Mathf.Abs(carSpeed) > 12f)){
             if(!tireScreechSound.isPlaying){
+              // Разброс pitch + масштабирование pitch/громкости от скорости - у нас всего один
+              // звук визга шин, без этого он бы звучал абсолютно одинаково при каждом торможении.
+              float speedFactor = Mathf.Clamp01(Mathf.Abs(carSpeed) / tireScreechSoundFullSpeed);
+              float basePitch = Mathf.Lerp(tireScreechSoundMinPitch, 1f, speedFactor);
+              tireScreechSound.pitch = basePitch + UnityEngine.Random.Range(-tireScreechSoundPitchRandomness, tireScreechSoundPitchRandomness);
+              tireScreechSound.volume = initialTireScreechSoundVolume * Mathf.Lerp(tireScreechSoundMinVolumeFactor, 1f, speedFactor);
+
               tireScreechSound.Play();
             }
           }else if((!isDrifting) && (!isTractionLocked || Mathf.Abs(carSpeed) < 12f)){

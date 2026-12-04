@@ -22,9 +22,16 @@ public class CarBullet : MonoBehaviour
         // пулю) - точка вылета стоит вплотную к корпусу, и в первые кадры луч иначе почти всегда
         // упирался бы в собственный коллайдер машины.
         if(Physics.Raycast(transform.position, transform.forward, out RaycastHit hit, step) && hit.transform.root != shooterRoot){
+            CarHealth shooterHealth = shooterRoot != null ? shooterRoot.GetComponent<CarHealth>() : null;
+
             CarHealth health = hit.collider.GetComponentInParent<CarHealth>();
             if(health != null && !health.isDead){
-                health.TakeDamage(damage);
+                health.TakeDamage(damage, shooterHealth);
+            }
+
+            DestructibleProp prop = hit.collider.GetComponentInParent<DestructibleProp>();
+            if(prop != null){
+                prop.TakeDamage(damage, shooterHealth);
             }
             Destroy(gameObject);
             return;
