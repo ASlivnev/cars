@@ -80,8 +80,6 @@ public class CarHealth : MonoBehaviour
     void OnCollisionEnter(Collision collision)
     {
         if(isDead) return;
-        // Заезд на трамплин машины с рампой (RampLauncher) - не удар: ни урона, ни звука.
-        if(RampSurface.IsRamp(collision)) return;
 
         bool isObstacle = IsInLayerMask(collision.gameObject.layer, obstacleLayer);
 
@@ -102,6 +100,8 @@ public class CarHealth : MonoBehaviour
         }
 
         if(!isOtherCar) return;
+        // Удар в колючую корму "дикобраза" (SpikedRear) ранит не его, а нас - урон наносят шипы.
+        if(SpikedRear.HitsSpikes(otherHealth, collision)) return;
 
         if(collision.contactCount == 0) return;
         Vector3 normal = collision.GetContact(0).normal;

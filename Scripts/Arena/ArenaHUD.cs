@@ -419,7 +419,8 @@ public class ArenaHUD : MonoBehaviour
         selectionCounter.text = (selectionIndex + 1) + " / " + selectionCars.Count;
         CarAbility ability = car.GetComponent<CarAbility>();
         selectionSpecial.text = car.GetComponent<KamikazeCar>() != null ? "ОСОБАЯ МАШИНА: ТАРАН-ПОДРЫВ — 50% ПРОЧНОСТИ ЦЕЛИ, САМ ГИБНЕТ"
-            : car.GetComponent<RampLauncher>() != null ? "ОСОБАЯ МАШИНА: ТРАМПЛИН СЗАДИ — КТО ТАРАНИТ В ЗАД, УЛЕТАЕТ В ВОЗДУХ"
+            : car.GetComponent<SpikedRear>() != null ? "ОСОБАЯ МАШИНА: КОЛЮЧАЯ КОРМА — КТО ТАРАНИТ СЗАДИ, САМ ПОЛУЧАЕТ УРОН"
+            : UnlimitedJumps(car) ? "СУПЕРСПОСОБНОСТЬ: БЕСКОНЕЧНЫЕ ПРЫЖКИ"
             : ability != null ? "СПОСОБНОСТЬ [" + (touchMode ? "СПЕЦ" : KeyName(ability.activateKey)) + "]: " + ability.Description
             : "";
 
@@ -437,6 +438,12 @@ public class ArenaHUD : MonoBehaviour
             selectionDots[i].rectTransform.sizeDelta = Vector2.one * (i == selectionIndex ? 14f : 10f);
         }
         selectionPulse = 1f;
+    }
+
+    static bool UnlimitedJumps(PrometeoCarController car)
+    {
+        CarJumpBooster jump = car.GetComponent<CarJumpBooster>();
+        return jump != null && jump.unlimited;
     }
 
     void ConfirmSelection()
@@ -1156,6 +1163,7 @@ public class ArenaHUD : MonoBehaviour
         UpdateSlot(gunsSlot, playerGuns, playerGuns != null ? playerGuns.ammoLeft : 0);
         UpdateSlot(minesSlot, playerMines, playerMines != null ? playerMines.minesLeft : 0);
         UpdateSlot(jumpSlot, playerJump, playerJump != null ? playerJump.UsesLeft : 0);
+        if(playerJump != null && playerJump.unlimited && playerJump.enabled) jumpSlot.count.text = "∞";
         if(abilitySlot != null){
             if(playerAbility == null && playerCar != null) playerAbility = playerCar.GetComponent<CarAbility>();
             // Готова - "1"; включена - "ВКЛ"; на перезарядке - секунды до готовности.

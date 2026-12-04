@@ -15,6 +15,8 @@ public class CarJumpBooster : MonoBehaviour
     public float bodyHeight = 0f;
     [Tooltip("Сколько раз за игру можно прыгнуть (0 - нельзя прыгать вообще)")]
     public int maxUses = 2;
+    [Tooltip("Прыжки без ограничения (суперспособность LowRider, см. CarBalance) - нужно только стоять на земле")]
+    public bool unlimited = false;
     [Tooltip("AudioSource со звуком прыжка - с уже назначенным в инспекторе AudioClip, как и остальные звуки в проекте (nitroSound у CarNitro, fireSound у CarMachineGuns и т.д.)")]
     [SerializeField] AudioSource jumpSound;
 
@@ -62,12 +64,13 @@ public class CarJumpBooster : MonoBehaviour
         }
     }
 
-    public int UsesLeft => usesLeft;
+    public int UsesLeft => unlimited ? 99 : usesLeft;
 
     // Пополнение зарядов (бонус на карте), не больше max. Выключенный через CarRole прыжок бонус
     // включает. false - уже полный запас, бонус не нужен.
     public bool AddUses(int amount, int max)
     {
+        if(unlimited && enabled) return false; // и так бесконечно - бонус не тратим
         int current = enabled ? usesLeft : 0;
         if(current >= max) return false;
         usesLeft = Mathf.Min(current + amount, max);
@@ -82,10 +85,10 @@ public class CarJumpBooster : MonoBehaviour
         // enabled - на случай, если этот компонент выключен через CarRole (опциональное
         // "вооружение"). Вызов публичного метода не блокируется выключенным компонентом сам по
         // себе (это влияет только на автоматические Update/FixedUpdate), поэтому проверяем сами.
-        if(!enabled || !car.enabled || usesLeft <= 0) return;
+        if(!enabled || !car.enabled || (!unlimited && usesLeft <= 0)) return;
         if(!IsGrounded()) return;
 
-        usesLeft--;
+        if(!unlimited) usesLeft--;
 
         // v = sqrt(2 * g * h) - классическая формула скорости, нужной для подъёма на высоту h
         // под гравитацией. ForceMode.VelocityChange не зависит от массы машины, поэтому не нужно
@@ -93,10 +96,6 @@ public class CarJumpBooster : MonoBehaviour
         float targetHeight = bodyHeight * jumpHeightInBodies;
         float gravity = Mathf.Abs(Physics.gravity.y);
         float jumpSpeed = Mathf.Sqrt(2f * gravity * targetHeight);
-
-        // ВРЕМЕННЫЙ диагностический лог - удалить после того, как разберёмся, почему LowRider
-        // топчется на месте в роли противника.
-        Debug.Log($"[CarJumpBooster] {gameObject.name}: ПРЫЖОК выполнен, bodyHeight={bodyHeight:F2}, targetHeight={targetHeight:F2}, jumpSpeed={jumpSpeed:F2}, usesLeft={usesLeft}", this);
 
         rb.AddForce(Vector3.up * jumpSpeed, ForceMode.VelocityChange);
 

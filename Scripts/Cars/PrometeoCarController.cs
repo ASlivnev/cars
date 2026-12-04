@@ -698,6 +698,11 @@ public class PrometeoCarController : MonoBehaviour
       return maxSpeed;
     }
 
+    // Баланс машин (CarBalance) - разгон задаётся в начале раунда.
+    public void SetAccelerationMultiplier(int value){
+      accelerationMultiplier = value;
+    }
+
     public void SetMaxSpeed(int newMaxSpeed){
       maxSpeed = newMaxSpeed;
     }

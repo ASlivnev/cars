@@ -1,0 +1,65 @@
+using UnityEngine;
+
+// Баланс машин арены: у каждой своя прочность, предельная скорость и разгон. Применяется
+// ArenaRound в начале раунда (до снятия шаблонов возрождения - возрождённые машины те же).
+//
+// Разгон задан "на тонну": тяга PrometeoCarController пропорциональна accelerationMultiplier,
+// а ускорение - тяге, делённой на массу, поэтому множитель пересчитывается от массы машины.
+// Идея баланса - треугольник "скорость / прочность / разгон": быстрые - хрупкие, тяжёлые -
+// медленные танки, середина - универсалы.
+public static class CarBalance
+{
+    struct Stats
+    {
+        public string name;
+        public float health;
+        public int maxSpeed;       // км/ч
+        public float accelPerTon;  // accelerationMultiplier на 1000 кг массы
+        public Stats(string name, float health, int maxSpeed, float accelPerTon)
+        {
+            this.name = name; this.health = health; this.maxSpeed = maxSpeed; this.accelPerTon = accelPerTon;
+        }
+    }
+
+    static readonly Stats[] Table = {
+        //            машина          прочн. скор. разгон
+        new Stats("F1Car",          60, 175, 34),  // болид: самый быстрый, разваливается от пары ударов
+        new Stats("Kamikaze",       55, 170, 32),  // самолёт: долетел - взорвал, иначе сбит
+        new Stats("SportCar",       85, 160, 26),
+        new Stats("SmallCar",       80, 140, 30),  // юркая малышка: слабая, но лучший разгон
+        new Stats("Interceptor",   100, 155, 24),  // полицейский перехватчик - быстрый универсал
+        new Stats("LowRider",       90, 145, 22),  // + бесконечные прыжки
+        new Stats("LadaCar",       105, 135, 20),  // классика - середина во всём
+        new Stats("Zaporozhets",    75, 120, 22),  // слабый и медленный, зато недорого его не жалко
+        new Stats("CadillacCar",   125, 140, 17),  // тяжёлый лимузин
+        new Stats("Frosty",        115, 125, 18),  // + ледяная дорожка
+        new Stats("Bukhanka",      140, 120, 16),
+        new Stats("Rampage",       150, 130, 16),  // + колючая корма
+        new Stats("TruckCar",      190, 115, 13),  // грузовик-танк
+        new Stats("Magnetron",     210, 105, 12),  // самый живучий и самый медленный, + магнит
+    };
+
+    // Машины с бесконечными прыжками.
+    static readonly string[] UnlimitedJumps = { "LowRider" };
+
+    public static void Apply(PrometeoCarController car)
+    {
+        foreach(Stats s in Table){
+            if(s.name != car.name) continue;
+
+            CarHealth health = car.GetComponent<CarHealth>();
+            if(health != null){
+                health.maxHealth = s.health;
+                health.currentHealth = s.health;
+            }
+            Rigidbody rb = car.GetComponent<Rigidbody>();
+            float mass = rb != null ? rb.mass : 1000f;
+            car.SetMaxSpeed(s.maxSpeed);
+            car.SetAccelerationMultiplier(Mathf.Max(2, Mathf.RoundToInt(s.accelPerTon * mass / 1000f)));
+            break;
+        }
+
+        CarJumpBooster jump = car.GetComponent<CarJumpBooster>();
+        if(jump != null && System.Array.IndexOf(UnlimitedJumps, car.name) >= 0) jump.unlimited = true;
+    }
+}

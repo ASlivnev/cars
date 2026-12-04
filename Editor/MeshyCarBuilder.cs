@@ -30,7 +30,7 @@ public static class MeshyCarBuilder
         public bool gunsOnWings;        // пулемёты под крыльями, а не на передних крыльях машины
         public bool kamikaze;           // добавить KamikazeCar - уникальная механика самолёта
         public System.Type ability;     // особая способность (CarAbility): магнит, лёд...
-        public float rearRamp;          // >0 - на корме трамплин (RampLauncher) длиной в эту долю машины
+        public bool spikedRear;         // колючая корма (SpikedRear): таранящий сзади сам получает урон
     }
 
     public static readonly CarDef[] Cars = {
@@ -38,7 +38,7 @@ public static class MeshyCarBuilder
         new CarDef{ name = "Bukhanka", donor = "TruckCar", length = 4.4f },
         new CarDef{ name = "Zaporozhets", donor = "SmallCar", length = 3.7f },
         new CarDef{ name = "Kamikaze", donor = "SportCar", length = 5.5f, autoOrient = false, colliderWidth = 1.6f, gunsOnWings = true, kamikaze = true },
-        new CarDef{ name = "Rampage", donor = "TruckCar", length = 6.2f, rearRamp = 0.36f },
+        new CarDef{ name = "Rampage", donor = "TruckCar", length = 5.6f, spikedRear = true },
         new CarDef{ name = "Magnetron", donor = "TruckCar", length = 6.4f, ability = typeof(MagnetAbility) },
         new CarDef{ name = "Frosty", donor = "LadaCar", length = 4.8f, ability = typeof(IceTrailAbility) },
     };
@@ -248,10 +248,11 @@ public static class MeshyCarBuilder
             prop.AddComponent<PropellerSpin>();
         }
 
-        FitGunsAndMines(car, bodyMesh, offset, def.gunsOnWings);
+        float ground = RestWheelCenter(colliders[2], car.transform).y - colliders[2].radius;
+        FitGunsAndMines(car, bodyMesh, offset, def.gunsOnWings, ground);
 
         if(def.ability != null && car.GetComponent(def.ability) == null) car.AddComponent(def.ability);
-        if(def.rearRamp > 0f) BuildRearRamp(def, car, bodyCollider, bodyMesh, offset, colliders[2]);
+        if(def.spikedRear && car.GetComponent<SpikedRear>() == null) car.AddComponent<SpikedRear>();
 
         if(def.kamikaze && car.GetComponent<KamikazeCar>() == null){
             car.AddComponent<KamikazeCar>();
@@ -261,79 +262,6 @@ public static class MeshyCarBuilder
         Object.DestroyImmediate(car);
         Debug.Log($"MeshyCarBuilder: {def.name} собран (донор {def.donor}, колёс выделено {realWheels}{(def.kamikaze ? ", пропеллер " + (propeller != null ? "выделен" : "не найден") : "")})");
         return prefab;
-    }
-
-    // ------------------------------------------------------------------ трамплин
-
-    // Задняя часть машины (доля def.rearRamp длины) - выпуклый клин от самой земли за кормой до
-    // верха рампы модели. Коробка кузова укорачивается до кабины: сзади машину "держит" только
-    // клин, поэтому таранящий въезжает на него, а не упирается в коробку. Поверхность скользкая,
-    // подброс делает RampLauncher, урон от заезда не считается (RampSurface).
-    static void BuildRearRamp(CarDef def, GameObject car, BoxCollider bodyCollider, Mesh bodyMesh, Vector3 offset, WheelCollider rearWheel)
-    {
-        Bounds mb = bodyMesh.bounds;
-        float rampFrontZ = mb.min.z + mb.size.z * def.rearRamp;
-
-        // Кузов - от верха рампы вперёд.
-        Vector3 c = bodyCollider.center, size = bodyCollider.size;
-        float frontZ = c.z + size.z * 0.5f;
-        size.z = frontZ - rampFrontZ;
-        c.z = (frontZ + rampFrontZ) * 0.5f;
-        bodyCollider.center = c;
-        bodyCollider.size = size;
-
-        // Высота верха рампы - по самой модели в полосе у её переднего края (без багажника на крыше).
-        var heights = new List<float>();
-        foreach(Vector3 v in bodyMesh.vertices){
-            if(v.z > rampFrontZ - 0.5f && v.z < rampFrontZ && Mathf.Abs(v.x - mb.center.x) < mb.size.x * 0.4f) heights.Add(v.y);
-        }
-        heights.Sort();
-        float topBody = heights.Count > 0 ? heights[(int)(heights.Count * 0.9f)] : mb.max.y * 0.8f;
-
-        // Всё дальше - в осях машины (body сдвинут на offset).
-        float ground = RestWheelCenter(rearWheel, car.transform).y - rearWheel.radius;
-        float z0 = mb.min.z + offset.z - 0.15f;        // нижняя кромка - чуть за кормой
-        float z1 = rampFrontZ + offset.z;
-        float y0 = ground + 0.06f;
-        float y1 = Mathf.Max(topBody + offset.y, ground + 0.8f);
-        float yb = Mathf.Min(y1 - 0.25f, ground + 0.55f);  // низ клина у кабины
-        float hw = mb.size.x * 0.47f;
-
-        var verts = new[]{
-            new Vector3(-hw, y0, z0), new Vector3(hw, y0, z0),
-            new Vector3(-hw, y1, z1), new Vector3(hw, y1, z1),
-            new Vector3(-hw, yb, z1), new Vector3(hw, yb, z1),
-        };
-        var mesh = new Mesh{ name = def.name + "_Ramp", vertices = verts };
-        mesh.SetTriangles(new[]{ 0, 2, 1, 1, 2, 3,  0, 1, 4, 1, 5, 4,  2, 4, 3, 3, 4, 5,  0, 4, 2,  1, 3, 5 }, 0);
-        mesh.RecalculateBounds();
-        mesh.RecalculateNormals();
-        string meshPath = GeneratedDir + "/" + mesh.name + ".asset";
-        Mesh existing = AssetDatabase.LoadAssetAtPath<Mesh>(meshPath);
-        if(existing == null) AssetDatabase.CreateAsset(mesh, meshPath);
-        else { EditorUtility.CopySerialized(mesh, existing); Object.DestroyImmediate(mesh); mesh = existing; }
-
-        string matPath = GeneratedDir + "/RampSlick.physicMaterial";
-        PhysicsMaterial slick = AssetDatabase.LoadAssetAtPath<PhysicsMaterial>(matPath);
-        if(slick == null){
-            slick = new PhysicsMaterial("RampSlick"){
-                dynamicFriction = 0f, staticFriction = 0f, bounciness = 0f,
-                frictionCombine = PhysicsMaterialCombine.Minimum, bounceCombine = PhysicsMaterialCombine.Minimum,
-            };
-            AssetDatabase.CreateAsset(slick, matPath);
-        }
-
-        var ramp = new GameObject("Ramp");
-        ramp.layer = car.layer;
-        ramp.transform.SetParent(car.transform, false);
-        var col = ramp.AddComponent<MeshCollider>();
-        col.sharedMesh = mesh;
-        col.convex = true;
-        col.sharedMaterial = slick;
-        ramp.AddComponent<RampSurface>();
-        RampLauncher launcher = car.GetComponent<RampLauncher>();
-        if(launcher == null) launcher = car.AddComponent<RampLauncher>();
-        launcher.rampCollider = col;
     }
 
     // ------------------------------------------------------------------ анализ меша
@@ -587,7 +515,11 @@ public static class MeshyCarBuilder
     // Стволы пулемётов (у доноров это бруски по бокам передней части) ставятся каждый на своё
     // крыло новой машины: по высоте и ширине кузова в передней трети, носом чуть позади бампера.
     // Мины - за задний бампер.
-    static void FitGunsAndMines(GameObject car, Mesh body, Vector3 offset, bool onWings)
+    // Выше этого (м над землёй) стволы не ставим: пули летят горизонтально, и с крыла высокой
+    // машины (мусоровоз, фургон) они проходили бы над кузовами соперников.
+    const float MaxGunHeight = 1.0f;
+
+    static void FitGunsAndMines(GameObject car, Mesh body, Vector3 offset, bool onWings, float ground)
     {
         Bounds b = body.bounds;
         b.center += offset;
@@ -626,8 +558,15 @@ public static class MeshyCarBuilder
                 heights.Sort();
                 float fenderTop = heights.Count > 0 ? heights[(int)((heights.Count - 1) * 0.85f)] : b.min.y + b.size.y * 0.4f;
 
-                // Поверх крыла, ближе к краю кузова; передний конец ствола - у самого бампера.
-                Vector3 target = new Vector3(side * (edge - 0.22f), fenderTop + gunHalfHeight, b.max.z - gunHalfLength - b.size.z * 0.06f);
+                // Поверх крыла, ближе к краю кузова; передний конец ствола - у самого бампера. У высоких
+                // машин крыло выше MaxGunHeight - тогда ствол по бокам бампера, чуть выступая вперёд.
+                float gunY = fenderTop + gunHalfHeight;
+                float gunZ = b.max.z - gunHalfLength - b.size.z * 0.06f;
+                if(gunY > ground + MaxGunHeight){
+                    gunY = ground + MaxGunHeight;
+                    gunZ = b.max.z - gunHalfLength * 0.4f;
+                }
+                Vector3 target = new Vector3(side * (edge - 0.22f), gunY, gunZ);
                 gun.transform.position += car.transform.TransformVector(target - gunLocal);
             }
         }

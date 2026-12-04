@@ -72,6 +72,7 @@ public class ArenaRound : MonoBehaviour
             // Перевёрнутую машину ставит на колёса CarAutoFlip - добавляем его до снятия шаблона,
             // чтобы он был и у всех возрождённых копий.
             if(car.GetComponent<CarAutoFlip>() == null) car.gameObject.AddComponent<CarAutoFlip>();
+            CarBalance.Apply(car);
             GameObject template = Instantiate(car.gameObject, templateRoot.transform);
             template.name = car.name;
             CarRole role = car.GetComponent<CarRole>();
