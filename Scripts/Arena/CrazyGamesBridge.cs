@@ -22,6 +22,8 @@ public static class CrazyGamesBridge
 
     public static void Init()
     {
+        // Загрузка и инициализация SDK идут и без фокуса на игре (см. CrazyGamesSetup).
+        Application.runInBackground = true;
         if(initStarted || !Usable) return;
         initStarted = true;
         CrazySDK.Init(() => {

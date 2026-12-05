@@ -60,6 +60,9 @@ public static class CrazyGamesSetup
         PlayerSettings.SetManagedStrippingLevel(webgl, ManagedStrippingLevel.Medium);   // что нужно сохранить - Assets/link.xml
         PlayerSettings.SetIl2CppCodeGeneration(webgl, Il2CppCodeGeneration.OptimizeSize);
         PlayerSettings.stripEngineCode = true;
+        // Игра грузится и доходит до готовности, даже если вкладка/окно не в фокусе (требование
+        // CrazyGames): без этого Unity в браузере засыпает, пока игрок не кликнет по игре.
+        PlayerSettings.runInBackground = true;
         PlayerSettings.mipStripping = true;
         PlayerSettings.SplashScreen.show = false;
         PlayerSettings.SplashScreen.showUnityLogo = false;

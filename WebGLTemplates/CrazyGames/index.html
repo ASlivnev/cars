@@ -46,6 +46,74 @@
       <img id="diagnostics-icon" src="TemplateData/webmemd-icon.png" />
     </div>
     #endif
+    <script>
+      // Звук без треска. Unity в браузере сам считает громкость 3D-звука и каждый кадр резко
+      // переставляет её (и положение источника) - у быстро едущих рядом машин громкость скачет
+      // ступеньками, это слышно как треск. Здесь эти изменения плавные (~20 мс), а на общем выходе
+      // стоит ограничитель: много выстрелов и взрывов разом не перегружают звук до хрипа.
+      (function () {
+        var Ctx = window.AudioContext || window.webkitAudioContext;
+        var Base = window.BaseAudioContext || Ctx;
+        if (!Ctx || !window.AudioParam) return;
+        var valueDesc = Object.getOwnPropertyDescriptor(AudioParam.prototype, "value");
+        if (!valueDesc || !valueDesc.set) return;
+
+        Object.defineProperty(AudioParam.prototype, "value", {
+          configurable: true,
+          get: valueDesc.get,
+          set: function (v) {
+            var ctx = this.__smoothCtx;
+            // Первое значение (новый звук, новый источник) - сразу, плавно - только изменения.
+            if (!ctx || ctx.state !== "running" || !this.__smoothStarted) {
+              this.__smoothStarted = true;
+              valueDesc.set.call(this, v);
+              return;
+            }
+            try {
+              var t = ctx.currentTime;
+              this.cancelScheduledValues(t);
+              this.setTargetAtTime(v, t, 0.012);
+            } catch (e) { valueDesc.set.call(this, v); }
+          }
+        });
+        function smooth(ctx, params) {
+          for (var i = 0; i < params.length; i++) if (params[i]) params[i].__smoothCtx = ctx;
+        }
+
+        var createGain = Base.prototype.createGain;
+        Base.prototype.createGain = function () {
+          var node = createGain.apply(this, arguments);
+          smooth(this, [node.gain]);
+          return node;
+        };
+        var createPanner = Base.prototype.createPanner;
+        Base.prototype.createPanner = function () {
+          var node = createPanner.apply(this, arguments);
+          smooth(this, [node.positionX, node.positionY, node.positionZ]);
+          return node;
+        };
+
+        var destDesc = Object.getOwnPropertyDescriptor(Base.prototype, "destination");
+        if (destDesc && destDesc.get) {
+          Object.defineProperty(Base.prototype, "destination", {
+            configurable: true,
+            get: function () {
+              if (!this.__limiter) {
+                var limiter = this.createDynamicsCompressor();
+                limiter.threshold.value = -4;
+                limiter.knee.value = 4;
+                limiter.ratio.value = 16;
+                limiter.attack.value = 0.002;
+                limiter.release.value = 0.2;
+                limiter.connect(destDesc.get.call(this));
+                this.__limiter = limiter;
+              }
+              return this.__limiter;
+            }
+          });
+        }
+      })();
+    </script>
     <script src="Build/{{{ LOADER_FILENAME }}}"></script>
     <script>
             // Экраны телефонов - с плотностью пикселей 3 и выше: рисовать игру в полном разрешении

@@ -164,6 +164,8 @@ public class ArenaHUD : MonoBehaviour
         DetectTouchMode();
         TouchControls.ResetAll();
 
+        // Пока CrazyGames SDK не готов и гаража нет - заставка во весь экран, а не голый город.
+        if(ArenaRound.Instance != null && ArenaRound.Instance.AwaitingPlayerSelection) BuildLoadingCover();
         EnsureEventSystem();
         BuildMuteButton();
         if(GetComponent<ArenaMusic>() == null) gameObject.AddComponent<ArenaMusic>();
@@ -424,6 +426,7 @@ public class ArenaHUD : MonoBehaviour
         canvasGo.AddComponent<GraphicRaycaster>();
         canvasRect.GetComponent<Canvas>().enabled = false;
         selectionCanvasRect = (RectTransform)canvasGo.transform;
+        CloseLoadingCover();
 
         // Затемнение ловит клики, чтобы они не уходили в HUD под ним.
         Image dim = Img("Dim", selectionCanvasRect, null, new Color(0.02f, 0.025f, 0.035f, 1f));
@@ -789,6 +792,51 @@ public class ArenaHUD : MonoBehaviour
     static Sprite soundOnSprite, soundOffSprite;
 
     static bool Muted => PlayerPrefs.GetInt(MutedPref, 0) == 1;
+
+    // ------------------------------------------------------------------ заставка
+    // С первого кадра и до экрана выбора машины: тёмный экран с названием игры и крутящимся
+    // кольцом. Город за ней не виден. Текст только название - язык ещё неизвестен (SDK).
+
+    GameObject loadingCover;
+    RectTransform loadingSpinner;
+
+    void BuildLoadingCover()
+    {
+        var go = new GameObject("Loading Cover", typeof(RectTransform));
+        go.transform.SetParent(transform, false);
+        Canvas canvas = go.AddComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 100;
+        CanvasScaler scaler = go.AddComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.matchWidthOrHeight = 0.5f;
+        var root = (RectTransform)go.transform;
+
+        Stretch(Img("Background", root, null, new Color(0.02f, 0.025f, 0.035f, 1f)).rectTransform);
+        TMP_Text title = Txt("Title", root, "WRECKMAGEDDON", 120, AccentColor, TextAlignmentOptions.Center, numberFontAsset);
+        Place(title.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 60f), new Vector2(1600f, 160f));
+        title.characterSpacing = 10f;
+        title.enableAutoSizing = true;
+        title.fontSizeMin = 40f;
+        title.fontSizeMax = 120f;
+        if(numberFontAsset == null) title.fontStyle = FontStyles.Bold;
+
+        Image ring = Img("Spinner", root, RingSprite(), AccentColor);
+        Place(ring.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -110f), new Vector2(70f, 70f));
+        ring.type = UnityEngine.UI.Image.Type.Filled;
+        ring.fillMethod = UnityEngine.UI.Image.FillMethod.Radial360;
+        ring.fillAmount = 0.7f;
+        loadingSpinner = ring.rectTransform;
+        loadingCover = go;
+    }
+
+    void CloseLoadingCover()
+    {
+        if(loadingCover != null) Destroy(loadingCover);
+        loadingCover = null;
+        loadingSpinner = null;
+    }
 
     void BuildMuteButton()
     {
@@ -1512,6 +1560,7 @@ public class ArenaHUD : MonoBehaviour
     void Update()
     {
         if(Input.GetKeyDown(KeyCode.M)) ToggleMute();
+        if(loadingSpinner != null) loadingSpinner.Rotate(0f, 0f, -240f * Time.unscaledDeltaTime);
         if(canvasRect == null) return;   // интерфейс ещё не построен - ждём CrazyGames SDK
         UpdateScreenLayout();
 
