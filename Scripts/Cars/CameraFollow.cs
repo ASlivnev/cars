@@ -22,6 +22,20 @@ public class CameraFollow : MonoBehaviour {
 
 	Camera cam;
 
+	// minFOV/maxFOV - вертикальный угол для экрана 16:9. В окне уже (телефон вертикально, узкое окно)
+	// вертикальный угол растёт, чтобы по ширине было видно примерно столько же, сколько на 16:9,
+	// а не узкую щель вокруг машины. Сверху ограничен - иначе картинку сильно искажает.
+	const float ReferenceAspect = 16f / 9f;
+	const float MaxAdjustedFOV = 75f;
+
+	float AspectAdjusted(float fov){
+		float aspect = cam != null ? cam.aspect : ReferenceAspect;
+		if(aspect >= ReferenceAspect) return fov;
+		float halfWidth = Mathf.Tan(fov * 0.5f * Mathf.Deg2Rad) * ReferenceAspect;
+		float adjusted = 2f * Mathf.Atan(halfWidth / aspect) * Mathf.Rad2Deg;
+		return Mathf.Min(adjusted, Mathf.Max(fov, MaxAdjustedFOV));
+	}
+
 	void Start(){
 		if(carTransform == null){
 			FindPlayerCar();
@@ -77,7 +91,7 @@ public class CameraFollow : MonoBehaviour {
 
 		//FOV in function of speed
 		if(cam != null && carController != null){
-			float targetFOV = Mathf.Abs(carController.carSpeed) >= speedThreshold ? maxFOV : minFOV;
+			float targetFOV = AspectAdjusted(Mathf.Abs(carController.carSpeed) >= speedThreshold ? maxFOV : minFOV);
 			cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetFOV, fovSmooth * Time.deltaTime);
 		}
 

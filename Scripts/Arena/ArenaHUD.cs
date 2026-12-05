@@ -281,10 +281,8 @@ public class ArenaHUD : MonoBehaviour
         BuildScoreboard();
         BuildRadarArrows();
         BuildWeaponSlots();
-        if(touchMode){
-            ApplyMobileLayout();
-            BuildTouchControls();
-        }
+        if(touchMode) BuildTouchControls();
+        ApplyLayout();
     }
 
     // ------------------------------------------------------------------ выбор машины
@@ -313,16 +311,61 @@ public class ArenaHUD : MonoBehaviour
     RectTransform selectionNameRoot;
     float selectionPulse;
     RectTransform selectionCanvasRect, selectionContent;
-    static readonly Vector2 SelectionLayout = new Vector2(1600f, 1080f);
+    bool selectionPortrait;
+
+    // Раскладка экрана выбора: горизонтальная (окно с моделью посередине, стрелки по бокам) и
+    // вертикальная для телефона в портретной ориентации (всё столбиком, крупная кнопка).
+    struct SelectionLayout
+    {
+        public Vector2 size;
+        public float titleY, viewW, viewH, viewY, arrowX;
+        public float nameY, counterY, specialY, specialW, specialH;
+        public float statY, statStep, dotsY, goY, hintY;
+        public Vector2 goSize, backPos;
+    }
+
+    static readonly SelectionLayout LandscapeSelection = new SelectionLayout{
+        size = new Vector2(1600f, 1080f), titleY = 490f, viewW = 1040f, viewH = 520f, viewY = 170f, arrowX = 600f,
+        nameY = -140f, counterY = -188f, specialY = -218f, specialW = 1100f, specialH = 26f,
+        statY = -258f, statStep = 34f, dotsY = -366f, goY = -428f, hintY = -500f,
+        goSize = new Vector2(360f, 72f), backPos = new Vector2(-560f, 490f),
+    };
+
+    static readonly SelectionLayout PortraitSelection = new SelectionLayout{
+        size = new Vector2(1000f, 1800f), titleY = 820f, viewW = 940f, viewH = 760f, viewY = 380f, arrowX = 410f,
+        nameY = -60f, counterY = -110f, specialY = -160f, specialW = 940f, specialH = 60f,
+        statY = -240f, statStep = 40f, dotsY = -370f, goY = -470f, hintY = -570f,
+        goSize = new Vector2(480f, 100f), backPos = new Vector2(-390f, 880f),
+    };
+
+    SelectionLayout CurrentSelectionLayout => selectionPortrait ? PortraitSelection : LandscapeSelection;
 
     // Макет целиком вписывается в текущий размер canvas (масштаб по меньшей стороне).
     void FitSelectionContent()
     {
         Vector2 size = selectionCanvasRect.rect.size;
         if(size.x <= 0f || size.y <= 0f) return;
-        float scale = Mathf.Min(size.x / SelectionLayout.x, size.y / SelectionLayout.y);
+        Vector2 layout = CurrentSelectionLayout.size;
+        float scale = Mathf.Min(size.x / layout.x, size.y / layout.y);
         selectionContent.localScale = Vector3.one * scale;
     }
+
+    // Телефон повернули - экран выбора собирается заново в другой раскладке, на той же машине.
+    void RebuildSelectionScreen()
+    {
+        string current = selectionCars.Count > 0 ? selectionCars[selectionIndex].name : null;
+        bool garage = garageMode;
+        if(selectionScreen != null) Destroy(selectionScreen);
+        if(previewStage != null) Destroy(previewStage.gameObject);
+        previewStage = null;
+        selectionCars.Clear();
+        selectionDots.Clear();
+        garageMode = garage;
+        selectionRestoreCar = current;
+        BuildSelectionScreen();
+    }
+
+    string selectionRestoreCar;
 
     // Гараж посреди раунда (с экрана гибели): игра не на паузе, выбор только запоминается - в бой
     // игрок возвращается кнопкой "В БОЙ!" экрана гибели.
@@ -345,7 +388,11 @@ public class ArenaHUD : MonoBehaviour
         selectionCars.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
         // По умолчанию - машина, выбранная в гараже последней (или та, на которой вернёмся в бой).
         string preferred = garageMode && !string.IsNullOrEmpty(respawnCar) ? respawnCar : Garage.Selected;
+        if(!string.IsNullOrEmpty(selectionRestoreCar)) preferred = selectionRestoreCar;
+        selectionRestoreCar = null;
         selectionIndex = Mathf.Max(0, selectionCars.FindIndex(c => c.name == preferred));
+        selectionPortrait = IsPortrait;
+        SelectionLayout L = CurrentSelectionLayout;
 
         // Свой Canvas поверх всего; игровой HUD на время выбора скрыт (включает OnPlayerSelected).
         var canvasGo = new GameObject("Car Selection", typeof(RectTransform));
@@ -355,7 +402,7 @@ public class ArenaHUD : MonoBehaviour
         canvas.sortingOrder = 50;
         CanvasScaler scaler = canvasGo.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.referenceResolution = selectionPortrait ? new Vector2(1080f, 1920f) : new Vector2(1920f, 1080f);
         scaler.matchWidthOrHeight = 0.5f;
         canvasGo.AddComponent<GraphicRaycaster>();
         canvasRect.GetComponent<Canvas>().enabled = false;
@@ -368,18 +415,22 @@ public class ArenaHUD : MonoBehaviour
 
         // Весь экран свёрстан в макете SelectionLayout и целиком вписывается в окно любой формы
         // (UpdateSelection): ничего не налезает друг на друга ни в 16:9, ни в 4:3, ни в узком окне.
-        RectTransform root = NewRect("Content", selectionCanvasRect, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, SelectionLayout);
+        RectTransform root = NewRect("Content", selectionCanvasRect, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, L.size);
         selectionContent = root;
         FitSelectionContent();
 
         TMP_Text title = Txt("Title", root, garageMode ? "ГАРАЖ" : "ВЫБЕРИТЕ МАШИНУ", 58, AccentColor, TextAlignmentOptions.Center, numberFontAsset);
-        Place(title.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 490f), new Vector2(1200f, 80f));
+        Place(title.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, L.titleY), new Vector2(L.size.x - 40f, 80f));
+        title.enableAutoSizing = true;
+        title.fontSizeMin = 30f;
+        title.fontSizeMax = 58f;
         title.characterSpacing = 8f;
         if(numberFontAsset == null) title.fontStyle = FontStyles.Bold;
 
         // Окно с моделью.
-        const float viewW = 1040f, viewH = 520f, viewY = 170f;
-        previewStage = CarPreviewStage.Create(1600, 800);
+        float viewW = L.viewW, viewH = L.viewH, viewY = L.viewY;
+        // Текстура - в пропорциях окна, иначе модель растягивается.
+        previewStage = CarPreviewStage.Create(Mathf.RoundToInt(viewW * 1.5f), Mathf.RoundToInt(viewH * 1.5f));
         RectTransform frame = Panel("Preview Frame", root, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, viewY), new Vector2(viewW + 12f, viewH + 12f));
         RawImage view = new GameObject("Preview", typeof(RectTransform)).AddComponent<RawImage>();
         view.rectTransform.SetParent(frame, false);
@@ -403,20 +454,23 @@ public class ArenaHUD : MonoBehaviour
         accent.offsetMin = new Vector2(60f, -4f);
         accent.offsetMax = new Vector2(-60f, 2f);
 
-        ArrowButton("Prev", root, -1, new Vector2(-viewW * 0.5f - 80f, viewY));
-        ArrowButton("Next", root, +1, new Vector2(viewW * 0.5f + 80f, viewY));
+        ArrowButton("Prev", root, -1, new Vector2(-L.arrowX, viewY));
+        ArrowButton("Next", root, +1, new Vector2(L.arrowX, viewY));
 
         // Имя, номер, особенность.
-        selectionNameRoot = NewRect("Name Root", root, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -140f), new Vector2(900f, 70f));
+        selectionNameRoot = NewRect("Name Root", root, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, L.nameY), new Vector2(900f, 70f));
         selectionName = Txt("Name", selectionNameRoot, "", 64, Color.white, TextAlignmentOptions.Center, numberFontAsset);
         Stretch(selectionName.rectTransform);
         selectionName.characterSpacing = 6f;
         if(numberFontAsset == null) selectionName.fontStyle = FontStyles.Bold;
         selectionCounter = Txt("Counter", root, "", 18, DimTextColor, TextAlignmentOptions.Center);
-        Place(selectionCounter.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -188f), new Vector2(300f, 24f));
+        Place(selectionCounter.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, L.counterY), new Vector2(300f, 24f));
         selectionCounter.characterSpacing = 4f;
         selectionSpecial = Txt("Special", root, "", 18, new Color(1f, 0.4f, 0.3f), TextAlignmentOptions.Center);
-        Place(selectionSpecial.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -218f), new Vector2(1100f, 26f));
+        Place(selectionSpecial.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, L.specialY), new Vector2(L.specialW, L.specialH));
+        selectionSpecial.enableAutoSizing = true;
+        selectionSpecial.fontSizeMin = 12f;
+        selectionSpecial.fontSizeMax = 18f;
         selectionSpecial.fontStyle = FontStyles.Bold;
         selectionSpecial.characterSpacing = 2f;
 
@@ -425,7 +479,10 @@ public class ArenaHUD : MonoBehaviour
         RectTransform statusBack = Img("Status Back", root, RoundedSprite(), new Color(0f, 0f, 0f, 0.55f)).rectTransform;
         Place(statusBack, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, viewY - viewH * 0.5f + 34f), new Vector2(viewW - 40f, 46f));
         selectionStatus = Txt("Status", statusBack, "", 24, Color.white, TextAlignmentOptions.Center);
-        Stretch(selectionStatus.rectTransform);
+        Stretch(selectionStatus.rectTransform, 8f);
+        selectionStatus.enableAutoSizing = true;
+        selectionStatus.fontSizeMin = 12f;
+        selectionStatus.fontSizeMax = 24f;
         selectionStatus.fontStyle = FontStyles.Bold;
         selectionStatus.characterSpacing = 2f;
         adButton = TextButton(root, "Ad Button", "СМОТРЕТЬ РЕКЛАМУ И ОТКРЫТЬ", new Color(0.3f, 0.85f, 0.4f), new Vector2(0f, viewY - 100f), new Vector2(540f, 66f), 22, WatchAdForSelected, out TMP_Text adLabel);
@@ -442,22 +499,22 @@ public class ArenaHUD : MonoBehaviour
             maxSpeed = Mathf.Max(maxSpeed, car.GetMaxSpeed());
             if(rb != null) maxMass = Mathf.Max(maxMass, rb.mass);
         }
-        healthStat = StatRow(root, "ПРОЧНОСТЬ", new Color(0.35f, 0.95f, 0.45f), -258f, maxHealth);
-        speedStat = StatRow(root, "СКОРОСТЬ", new Color(0.3f, 0.75f, 1f), -292f, maxSpeed);
-        massStat = StatRow(root, "МАССА", AccentColor, -326f, maxMass);
+        healthStat = StatRow(root, "ПРОЧНОСТЬ", new Color(0.35f, 0.95f, 0.45f), L.statY, maxHealth);
+        speedStat = StatRow(root, "СКОРОСТЬ", new Color(0.3f, 0.75f, 1f), L.statY - L.statStep, maxSpeed);
+        massStat = StatRow(root, "МАССА", AccentColor, L.statY - L.statStep * 2f, maxMass);
 
         // Точки-индикатор.
         const float dotGap = 22f;
         for(int i = 0; i < selectionCars.Count; i++){
             Image dot = Img("Dot " + i, root, CircleSprite(), Color.white);
-            Place(dot.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2((i - (selectionCars.Count - 1) * 0.5f) * dotGap, -366f), new Vector2(10f, 10f));
+            Place(dot.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2((i - (selectionCars.Count - 1) * 0.5f) * dotGap, L.dotsY), new Vector2(10f, 10f));
             selectionDots.Add(dot);
         }
 
         // Кнопка старта.
         goImage = Img("Go Button", root, RoundedSprite(), Color.white);
         goImage.raycastTarget = true;
-        Place(goImage.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -428f), new Vector2(360f, 72f));
+        Place(goImage.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, L.goY), L.goSize);
         Button goButton = goImage.gameObject.AddComponent<Button>();
         goButton.targetGraphic = goImage;
         ColorBlock colors = goButton.colors;
@@ -474,12 +531,15 @@ public class ArenaHUD : MonoBehaviour
 
         // В гараже посреди раунда - выход без смены машины.
         if(garageMode){
-            TextButton(root, "Back Button", "НАЗАД", new Color(1f, 1f, 1f, 0.75f), new Vector2(-560f, 490f), new Vector2(200f, 60f), 24, CloseSelectionScreen, out _);
+            TextButton(root, "Back Button", "НАЗАД", new Color(1f, 1f, 1f, 0.75f), L.backPos, new Vector2(200f, 60f), 24, CloseSelectionScreen, out _);
         }
 
         TMP_Text hint = Txt("Hint", root, touchMode ? "‹ ›  ВЫБОР     ВЕДИТЕ ПАЛЬЦЕМ ПО МАШИНЕ  ПОВЕРНУТЬ"
             : "← →  ВЫБОР     ENTER  " + (garageMode ? "ВЫБРАТЬ     ESC  НАЗАД" : "В БОЙ") + "     МЫШЬ  ПОВЕРНУТЬ     M  ЗВУК", touchMode ? 20 : 15, DimTextColor, TextAlignmentOptions.Center);
-        Place(hint.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -500f), new Vector2(1200f, 22f));
+        Place(hint.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, L.hintY), new Vector2(L.size.x - 40f, 28f));
+        hint.enableAutoSizing = true;
+        hint.fontSizeMin = 10f;
+        hint.fontSizeMax = touchMode ? 20f : 15f;
         hint.characterSpacing = 3f;
 
         selectionScreen = canvasGo;
@@ -676,6 +736,10 @@ public class ArenaHUD : MonoBehaviour
 
     void UpdateSelection()
     {
+        if(IsPortrait != selectionPortrait){
+            RebuildSelectionScreen();
+            return;
+        }
         if(garageMode && Input.GetKeyDown(KeyCode.Escape)){
             CloseSelectionScreen();
             return;
@@ -725,6 +789,7 @@ public class ArenaHUD : MonoBehaviour
         Image bg = Img("Button", (RectTransform)go.transform, CircleSprite(), PanelColor);
         bg.raycastTarget = true;
         Place(bg.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-290f, -30f), new Vector2(72f, 72f));
+        muteButton = bg.rectTransform;
         Button btn = bg.gameObject.AddComponent<Button>();
         btn.targetGraphic = bg;
         btn.onClick.AddListener(() => { ToggleMute(); EventSystem.current?.SetSelectedGameObject(null); });
@@ -781,10 +846,11 @@ public class ArenaHUD : MonoBehaviour
     // тормоз/задний ход, ручник и огонь; слоты оружия внизу становятся кнопками. Прочность
     // переезжает наверх под таймер, спидометр - под радар, подсказки клавиш скрываются.
 
+    // Телефон можно держать как угодно: HUD, кнопки и экраны перестраиваются при повороте (ApplyLayout).
     void SetupMobileScreen()
     {
-        Screen.autorotateToPortrait = false;
-        Screen.autorotateToPortraitUpsideDown = false;
+        Screen.autorotateToPortrait = true;
+        Screen.autorotateToPortraitUpsideDown = true;
         Screen.autorotateToLandscapeLeft = true;
         Screen.autorotateToLandscapeRight = true;
         Screen.orientation = ScreenOrientation.AutoRotation;
@@ -792,22 +858,113 @@ public class ArenaHUD : MonoBehaviour
         Application.targetFrameRate = 60;
     }
 
-    void ApplyMobileLayout()
-    {
-        Transform hint = canvasRect.Find("Controls Hint");
-        if(hint != null) hint.gameObject.SetActive(false);
+    // ------------------------------------------------------------------ раскладка под экран
+    // Три раскладки HUD: ПК (как было), телефон горизонтально и вертикально (портрет). Canvas в
+    // портрете считается от эталона 1080x1920 - элементы того же физического размера, что и в
+    // горизонтальной ориентации. Раскладка переключается на лету при повороте телефона или
+    // изменении размера окна (UpdateScreenLayout в Update).
 
-        var health = (RectTransform)canvasRect.Find("Health Panel");
-        if(health != null){
-            Place(health, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -110f), health.sizeDelta);
-            health.localScale = Vector3.one * 0.75f;
+    bool IsPortrait => Screen.height > Screen.width;
+    bool layoutPortrait, layoutApplied;
+    RectTransform muteButton, deathContent;
+
+    void UpdateScreenLayout()
+    {
+        bool portrait = IsPortrait;
+        float aspect = (float)Screen.width / Mathf.Max(1, Screen.height);
+        Vector2 reference = portrait ? new Vector2(1080f, 1920f) : new Vector2(1920f, 1080f);
+        // Окно шире эталона - масштаб по высоте, уже - по ширине: ничего не уезжает за край и
+        // панели по углам не наезжают друг на друга.
+        float match = aspect >= reference.x / reference.y ? 1f : 0f;
+        foreach(CanvasScaler scaler in new[]{ hudScaler, muteScaler }){
+            if(scaler == null) continue;
+            scaler.referenceResolution = reference;
+            scaler.matchWidthOrHeight = match;
         }
-        var speedo = (RectTransform)canvasRect.Find("Speedometer");
-        if(speedo != null){
-            Place(speedo, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-60f, -290f), speedo.sizeDelta);
-            speedo.localScale = Vector3.one * 0.6f;
+        if(!layoutApplied || portrait != layoutPortrait){
+            layoutPortrait = portrait;
+            layoutApplied = true;
+            ApplyLayout();
         }
-        toastRoot.anchoredPosition = new Vector2(0f, -210f);
+    }
+
+    static void Put(RectTransform rect, Vector2 anchor, Vector2 position, float scale = 1f)
+    {
+        if(rect == null) return;
+        rect.anchorMin = rect.anchorMax = rect.pivot = anchor;
+        rect.anchoredPosition = position;
+        rect.localScale = Vector3.one * scale;
+    }
+
+    static void Put(TMP_Text text, Vector2 anchor, Vector2 position, float scale = 1f)
+    {
+        if(text != null) Put(text.rectTransform, anchor, position, scale);
+    }
+
+    void ApplyLayout()
+    {
+        if(canvasRect == null) return;
+        bool portrait = layoutPortrait;
+        Vector2 top = new Vector2(0.5f, 1f), bottom = new Vector2(0.5f, 0f), center = new Vector2(0.5f, 0.5f);
+        Vector2 topLeft = new Vector2(0f, 1f), topRight = new Vector2(1f, 1f);
+        var health = canvasRect.Find("Health Panel") as RectTransform;
+        var speedo = canvasRect.Find("Speedometer") as RectTransform;
+        var timer = canvasRect.Find("Timer") as RectTransform;
+        Transform hint = canvasRect.Find("Controls Hint");
+        if(hint != null && leaderboardScreen == null) hint.gameObject.SetActive(!touchMode && !portrait);
+        RectTransform trophy = trophyBanner != null ? (RectTransform)trophyBanner.transform : null;
+
+        if(portrait){
+            // Верх: таблица слева, таймер, звук и радар справа; ниже - прочность и спидометр.
+            // Низ: кнопки управления, над ними оружие.
+            Put(scoreboard, topLeft, new Vector2(16f, -16f), 0.68f);
+            Put(timer, top, new Vector2(0f, -16f), 0.8f);
+            Put(radarRoot, topRight, new Vector2(-16f, -16f), 0.72f);
+            Put(muteButton, topRight, new Vector2(-200f, -20f));
+            Put(health, top, new Vector2(0f, -116f), 0.7f);
+            Put(speedo, topRight, new Vector2(-16f, -200f), 0.55f);
+            Put(rentText, top, new Vector2(0f, -196f));
+            Put(toastRoot, top, new Vector2(0f, -236f));
+            Put(trophy, center, new Vector2(0f, 330f), 0.9f);
+            Put(afkText, center, new Vector2(0f, 260f));
+            Put(weaponsBar, bottom, new Vector2(0f, touchMode ? 445f : 20f), 0.8f);
+            Put(jammedText, bottom, new Vector2(0f, touchMode ? 540f : 115f));
+        }else{
+            Put(scoreboard, topLeft, new Vector2(30f, -30f), touchMode ? 0.8f : 1f);
+            Put(timer, top, new Vector2(0f, -24f));
+            Put(radarRoot, topRight, new Vector2(-30f, -30f));
+            Put(muteButton, topRight, new Vector2(-290f, -30f));
+            if(touchMode){
+                Put(health, top, new Vector2(0f, -110f), 0.75f);
+                Put(speedo, topRight, new Vector2(-60f, -290f), 0.6f);
+                Put(rentText, top, new Vector2(0f, -196f));
+                Put(toastRoot, top, new Vector2(0f, -236f));
+            }else{
+                Put(health, Vector2.zero, new Vector2(30f, 30f));
+                Put(speedo, new Vector2(1f, 0f), new Vector2(-30f, 30f));
+                Put(rentText, top, new Vector2(0f, -104f));
+                Put(toastRoot, top, new Vector2(0f, -140f));
+            }
+            Put(trophy, center, new Vector2(0f, 190f));
+            Put(afkText, center, new Vector2(0f, 200f));
+            Put(weaponsBar, bottom, new Vector2(0f, 30f));
+            Put(jammedText, bottom, new Vector2(0f, 144f));
+        }
+
+        // Экран гибели: в узком экране - помельче, чтобы кнопки и надписи влезли по ширине.
+        if(deathContent != null) deathContent.localScale = Vector3.one * (portrait ? 0.82f : 1f);
+
+        // Сенсорные кнопки: в портрете - чуть меньше и плотнее, руль слева, педали справа.
+        if(touchRoot != null){
+            Vector2 left = Vector2.zero, right = new Vector2(1f, 0f);
+            float s = portrait ? 0.9f : 1f;
+            Put(touchRoot.Find("Left") as RectTransform, left, portrait ? new Vector2(24f, 24f) : new Vector2(40f, 40f), s);
+            Put(touchRoot.Find("Right") as RectTransform, left, portrait ? new Vector2(228f, 24f) : new Vector2(270f, 40f), s);
+            Put(touchRoot.Find("Gas") as RectTransform, right, portrait ? new Vector2(-24f, 24f) : new Vector2(-40f, 40f), s);
+            Put(touchRoot.Find("Brake") as RectTransform, right, portrait ? new Vector2(-238f, 24f) : new Vector2(-280f, 40f), s);
+            Put(touchRoot.Find("Handbrake") as RectTransform, right, portrait ? new Vector2(-238f, 200f) : new Vector2(-280f, 240f), s);
+            Put(touchRoot.Find("Fire") as RectTransform, right, portrait ? new Vector2(-24f, 290f) : new Vector2(-40f, 330f), s);
+        }
     }
 
     void BuildTouchControls()
@@ -1260,11 +1417,7 @@ public class ArenaHUD : MonoBehaviour
 
     void Update()
     {
-        // Адаптивный масштаб: окно уже 16:9 - масштабируем по ширине (панели по углам не наезжают
-        // друг на друга), шире - по высоте (ничего не уезжает за верх/низ).
-        float match = (float)Screen.width / Mathf.Max(1, Screen.height) >= 16f / 9f ? 1f : 0f;
-        if(hudScaler != null) hudScaler.matchWidthOrHeight = match;
-        if(muteScaler != null) muteScaler.matchWidthOrHeight = match;
+        UpdateScreenLayout();
         if(Input.GetKeyDown(KeyCode.M)) ToggleMute();
 
         // Пока идёт выбор машины, игрока ещё нет - работает только экран выбора. Гараж посреди
@@ -1329,20 +1482,36 @@ public class ArenaHUD : MonoBehaviour
         respawnHint = Txt("Hint", overlay, touchMode ? "" : "ENTER — В БОЙ     G — ГАРАЖ", 15, DimTextColor, TextAlignmentOptions.Center);
         Place(respawnHint.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -232f), new Vector2(800f, 24f));
         respawnHint.characterSpacing = 4f;
+        // Всё, кроме затемнения, - в центральный контейнер: его масштаб подстраивает ApplyLayout.
+        deathContent = NewRect("Content", overlay, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1300f, 600f));
+        var moved = new List<Transform>();
+        foreach(Transform child in overlay){
+            if(child.name != "Dim" && child != deathContent) moved.Add(child);
+        }
+        foreach(Transform child in moved) child.SetParent(deathContent, false);
+        deathCarText.enableAutoSizing = true;
+        deathCarText.fontSizeMin = 14f;
+        deathCarText.fontSizeMax = 26f;
         deathOverlay = overlay.gameObject;
         deathOverlay.SetActive(false);
 
         // Время аренды машины (Garage) - под таймером раунда.
         rentText = Txt("Rent", canvasRect, "", 18, DimTextColor, TextAlignmentOptions.Center);
-        Place(rentText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -104f), new Vector2(900f, 26f));
+        Place(rentText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -104f), new Vector2(760f, 26f));
         rentText.fontStyle = FontStyles.Bold;
         rentText.characterSpacing = 3f;
 
         // Предупреждение о бездействии (AfkSelfDestruct).
         afkText = Txt("AFK", canvasRect, "", 34, new Color(1f, 0.32f, 0.25f), TextAlignmentOptions.Center);
-        Place(afkText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 200f), new Vector2(1200f, 50f));
+        Place(afkText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 200f), new Vector2(1000f, 50f));
         afkText.fontStyle = FontStyles.Bold;
         afkText.characterSpacing = 4f;
+        afkText.enableAutoSizing = true;
+        afkText.fontSizeMin = 16f;
+        afkText.fontSizeMax = 34f;
+        rentText.enableAutoSizing = true;
+        rentText.fontSizeMin = 11f;
+        rentText.fontSizeMax = 18f;
         afkText.gameObject.SetActive(false);
 
         BuildTrophyBanner();
@@ -1917,10 +2086,12 @@ public class ArenaHUD : MonoBehaviour
         if(winScreen.activeSelf){
             winSubtitle.text = "Арена зачищена. Ваших фрагов: " + frags;
             FadeIn(winScreen);
+            FitToScreen(winScreen);
         }
         if(loseScreen.activeSelf){
             loseSubtitle.text = "Ваша машина уничтожена. Осталось соперников: " + alive;
             FadeIn(loseScreen);
+            FitToScreen(loseScreen);
         }
     }
 
