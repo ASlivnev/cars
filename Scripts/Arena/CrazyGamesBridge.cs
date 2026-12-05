@@ -28,6 +28,7 @@ public static class CrazyGamesBridge
             // Площадка может попросить выключить звук (настройка игрока на CrazyGames).
             ApplySettings(CrazySDK.Game.Settings);
             CrazySDK.Game.AddSettingsChangeListener(ApplySettings);
+            Loc.Reset();   // язык теперь известен - берём его у площадки
             foreach(Action action in whenReady.ToArray()) action();
             whenReady.Clear();
         });
@@ -43,6 +44,16 @@ public static class CrazyGamesBridge
         if(muted == PlatformMuted) return;
         PlatformMuted = muted;
         PlatformMuteChanged?.Invoke();
+    }
+
+    // Язык игрока по данным площадки ("en-US", "ru-RU"). Пусто - SDK нет (Loc берёт язык системы).
+    public static string Locale
+    {
+        get
+        {
+            if(Usable && CrazySDK.IsInitialized) return CrazySDK.User.SystemInfo?.locale ?? "";
+            return "";
+        }
     }
 
     // Телефон или планшет. На CrazyGames - по данным площадки о устройстве: определять по сенсорному

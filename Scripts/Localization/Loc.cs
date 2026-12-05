@@ -5,10 +5,10 @@ using UnityEngine;
 
 // Локализация. Языки - текстовые файлы в Assets/Resources/Localization, имя файла - код языка
 // (en.txt, ru.txt, de.txt...). Чтобы добавить язык, достаточно положить туда новый файл: код
-// трогать не нужно, кнопка языка на экране выбора машины подхватит его сама.
+// трогать не нужно.
 //
 // Формат файла - строки "ключ = текст":
-//   @name = English            имя языка для кнопки выбора (обязательная служебная строка)
+//   @name = English            название языка (служебная строка)
 //   # комментарий
 //   select.title = CHOOSE YOUR CAR
 //   rent.left = CAR TIME {0}:{1:00}     подстановки {0}, {1} - как в string.Format
@@ -17,16 +17,14 @@ using UnityEngine;
 // шрифт с этими символами в цепочке запасных шрифтов TextMesh Pro.
 // Ключа нет в выбранном языке - берётся английский (основной язык игры), нет и там - сам ключ.
 //
-// Язык при запуске: выбранный игроком раньше (кнопка на экране выбора машины) > английский.
-// DetectSystemLanguage = true - вместо английского сначала пробуется язык браузера/системы (в WebGL
-// Unity берёт его из браузера), если для него есть файл. Интерфейс строится до инициализации
-// CrazyGames SDK, поэтому выбор хранится в PlayerPrefs, а не в сохранениях площадки.
+// Язык - по данным CrazyGames SDK (CrazySDK.User.SystemInfo.locale, "ru-RU" -> ru.txt); нет
+// файла для этого языка - английский. Вне площадки (SDK нет) - язык системы. Поэтому интерфейс
+// строится только после инициализации SDK (ArenaHUD), а CrazyGamesBridge при готовности SDK
+// сбрасывает язык (Reset), если к текстам обратились раньше.
 public static class Loc
 {
     public const string DefaultLanguage = "en";
     const string Folder = "Localization";
-    const string SaveKey = "arena_language";
-    static readonly bool DetectSystemLanguage = false;
 
     public struct LanguageInfo
     {
@@ -75,14 +73,8 @@ public static class Loc
     // Имя машины для экрана: ключ car.<имя объекта>, без перевода - само имя объекта.
     public static string CarName(string car) => Has("car." + car) ? T("car." + car) : car;
 
-    // Выбор языка игроком (запоминается).
-    public static void SetLanguage(string code)
-    {
-        initialized = true;
-        Load(code);
-        PlayerPrefs.SetString(SaveKey, Language);
-        PlayerPrefs.Save();
-    }
+    // Язык будет выбран заново при следующем обращении (SDK готов - его язык теперь известен).
+    public static void Reset() => initialized = false;
 
     // Язык определяется один раз - при первом обращении.
     public static void EnsureInitialized()
@@ -94,9 +86,13 @@ public static class Loc
 
     static string PickLanguage()
     {
-        string saved = PlayerPrefs.GetString(SaveKey, "");
-        if(Exists(saved)) return saved;
-        if(!DetectSystemLanguage) return DefaultLanguage;
+        string locale = CrazyGamesBridge.Locale;   // "ru-RU", "pt-BR", "zh-TW"...
+        if(!string.IsNullOrEmpty(locale)){
+            string full = locale.Replace('_', '-').ToLowerInvariant();
+            if(Exists(full)) return full;            // zh-tw.txt
+            string code = full.Split('-')[0];
+            return Exists(code) ? code : DefaultLanguage;
+        }
         string system = SystemLanguageCode(Application.systemLanguage);
         return Exists(system) ? system : DefaultLanguage;
     }

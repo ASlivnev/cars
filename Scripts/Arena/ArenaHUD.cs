@@ -164,19 +164,11 @@ public class ArenaHUD : MonoBehaviour
         DetectTouchMode();
         TouchControls.ResetAll();
 
-        BuildCanvas();
-        BuildEndScreens();
         EnsureEventSystem();
         BuildMuteButton();
         if(GetComponent<ArenaMusic>() == null) gameObject.AddComponent<ArenaMusic>();
         if(GetComponent<AdaptiveQuality>() == null) gameObject.AddComponent<AdaptiveQuality>();
-
-        // GameManager сам выключит эти экраны в своём Start() и включит в конце матча.
         gameManager = FindAnyObjectByType<GameManager>();
-        if(gameManager != null){
-            gameManager.winUI = winScreen;
-            gameManager.loseUI = loseScreen;
-        }
 
         ArenaPickup.PickedUp += OnPickedUp;
         ArenaRound.CarRespawned += OnCarRespawned;
@@ -185,6 +177,21 @@ public class ArenaHUD : MonoBehaviour
         ArenaRound.PlayerSwitched += OnPlayerSwitched;
         ArenaRound.TrophyEarned += OnTrophyEarned;
         CrazyGamesBridge.PlatformMuteChanged += ApplyMute;
+        // Тексты интерфейса - на языке игрока, а его сообщает CrazyGames SDK: строим после его готовности.
+        CrazyGamesBridge.WhenReady(BuildHud);
+    }
+
+    void BuildHud()
+    {
+        BuildCanvas();
+        BuildEndScreens();
+        // Экраны конца раунда включает GameManager в конце матча.
+        winScreen.SetActive(false);
+        loseScreen.SetActive(false);
+        if(gameManager != null){
+            gameManager.winUI = winScreen;
+            gameManager.loseUI = loseScreen;
+        }
         if(ArenaRound.Instance != null) BuildRoundUI();
     }
 
@@ -213,7 +220,7 @@ public class ArenaHUD : MonoBehaviour
             });
             return;
         }
-        BuildPlayerUI(null);
+        CrazyGamesBridge.WhenReady(() => BuildPlayerUI(null));
     }
 
     void OnPlayerSelected(PrometeoCarController selected)
@@ -539,13 +546,6 @@ public class ArenaHUD : MonoBehaviour
         goLabel.fontStyle = FontStyles.Bold;
         goLabel.characterSpacing = 8f;
 
-        // Язык - на стартовом экране, если их больше одного. Смена перезагружает сцену: весь
-        // интерфейс строится заново уже на новом языке (раунд ещё не начался - терять нечего).
-        if(!garageMode && Loc.Languages.Count > 1){
-            // Слева вверху - там, где в гараже "НАЗАД" (справа вверху - кнопка звука).
-            TextButton(root, "Language Button", CurrentLanguageName(), new Color(1f, 1f, 1f, 0.75f), L.backPos, new Vector2(200f, 60f), 22, NextLanguage, out _);
-        }
-
         // В гараже посреди раунда - выход без смены машины.
         if(garageMode){
             TextButton(root, "Back Button", Loc.T("select.back"), new Color(1f, 1f, 1f, 0.75f), L.backPos, new Vector2(200f, 60f), 24, CloseSelectionScreen, out _);
@@ -560,25 +560,6 @@ public class ArenaHUD : MonoBehaviour
 
         selectionScreen = canvasGo;
         ShowSelected(0);
-    }
-
-    static string CurrentLanguageName()
-    {
-        foreach(Loc.LanguageInfo language in Loc.Languages){
-            if(language.code == Loc.Language) return language.name;
-        }
-        return Loc.Language;
-    }
-
-    void NextLanguage()
-    {
-        IReadOnlyList<Loc.LanguageInfo> languages = Loc.Languages;
-        int index = 0;
-        for(int i = 0; i < languages.Count; i++){
-            if(languages[i].code == Loc.Language) index = i;
-        }
-        Loc.SetLanguage(languages[(index + 1) % languages.Count].code);
-        UnityEngine.SceneManagement.SceneManager.LoadScene(UnityEngine.SceneManagement.SceneManager.GetActiveScene().buildIndex);
     }
 
     // Кнопка с надписью (гараж, экран гибели).
@@ -1530,8 +1511,9 @@ public class ArenaHUD : MonoBehaviour
 
     void Update()
     {
-        UpdateScreenLayout();
         if(Input.GetKeyDown(KeyCode.M)) ToggleMute();
+        if(canvasRect == null) return;   // интерфейс ещё не построен - ждём CrazyGames SDK
+        UpdateScreenLayout();
 
         // Пока идёт выбор машины, игрока ещё нет - работает только экран выбора. Гараж посреди
         // раунда закрывается сам, если раунд кончился.
