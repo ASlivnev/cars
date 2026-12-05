@@ -19,9 +19,25 @@ public class PlayerAudioListener : MonoBehaviour
         go.AddComponent<AudioListener>();
     }
 
+    void OnEnable() => AudioSettings.OnAudioConfigurationChanged += OnAudioConfigurationChanged;
+
     void OnDestroy()
     {
+        AudioSettings.OnAudioConfigurationChanged -= OnAudioConfigurationChanged;
         if(instance == this) instance = null;
+    }
+
+    // Сменилось устройство вывода (наушники подключили/отключили, Bluetooth перешёл в режим
+    // гарнитуры с другой частотой) - без перезапуска звук на macOS может играть медленно и ниже
+    // тоном. Перезапускаем звук с настройками нового устройства; перезапуск останавливает все
+    // источники - зацикленные (моторы, музыка) включаем обратно.
+    void OnAudioConfigurationChanged(bool deviceWasChanged)
+    {
+        if(!deviceWasChanged) return;
+        AudioSettings.Reset(AudioSettings.GetConfiguration());
+        foreach(AudioSource source in FindObjectsByType<AudioSource>()){
+            if(source.loop && source.isActiveAndEnabled && source.clip != null) source.Play();
+        }
     }
 
     void LateUpdate()

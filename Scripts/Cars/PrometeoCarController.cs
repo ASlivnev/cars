@@ -155,6 +155,8 @@ public class PrometeoCarController : MonoBehaviour
       Rigidbody carRigidbody; // Stores the car's rigidbody.
       float steeringAxis; // Used to know whether the steering wheel has reached the maximum value. It goes from -1 to 1.
       float throttleAxis; // Used to know whether the throttle has reached the maximum value. It goes from -1 to 1.
+      // Водитель что-то делает: крутит руль или жмёт газ/тормоз (AfkSelfDestruct).
+      public bool HasDriverInput => steeringAxis != 0f || throttleAxis != 0f;
       float driftingAxis;
       float localVelocityZ;
       float localVelocityX;

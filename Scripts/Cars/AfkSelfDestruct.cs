@@ -1,7 +1,8 @@
 using UnityEngine;
 
 // Бездействие timeout секунд - машина самоуничтожается (фраг никому не засчитывается).
-// Игрок бездействует, если не трогает управление (клавиатура, мышь, экран). Бот - если стоит на
+// Игрок бездействует, если не трогает управление (клавиатура, мышь, экран) и колёса машины не
+// поворачиваются и не крутятся от газа (PrometeoCarController.HasDriverInput). Бот - если стоит на
 // месте: застрял и не может выбраться. Пока раунд не идёт (выбор машины, конец), таймер стоит.
 // ArenaRound добавляет компонент всем машинам; ArenaHUD по IdleTime предупреждает игрока.
 public class AfkSelfDestruct : MonoBehaviour
@@ -49,7 +50,7 @@ public class AfkSelfDestruct : MonoBehaviour
     {
         bool mouseMoved = Input.mousePosition != lastMouse;
         lastMouse = Input.mousePosition;
-        return Input.anyKey || Input.touchCount > 0 || mouseMoved
+        return car.HasDriverInput || Input.anyKey || Input.touchCount > 0 || mouseMoved
             || TouchControls.Gas || TouchControls.Reverse || TouchControls.Left || TouchControls.Right
             || TouchControls.Handbrake || TouchControls.Fire || TouchControls.FireLeft || TouchControls.FireRight;
     }

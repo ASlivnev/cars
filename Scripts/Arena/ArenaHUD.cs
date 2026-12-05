@@ -1517,7 +1517,10 @@ public class ArenaHUD : MonoBehaviour
     {
         ArenaRound round = ArenaRound.Instance;
         if(round == null || timerText == null) return;
-        if(leaderboardScreen != null) FadeIn(leaderboardScreen);
+        if(leaderboardScreen != null){
+            FadeIn(leaderboardScreen);
+            FitToScreen(leaderboardScreen);
+        }
 
         int seconds = Mathf.CeilToInt(round.TimeLeft);
         timerText.text = (seconds / 60) + ":" + (seconds % 60).ToString("00");
@@ -1596,10 +1599,13 @@ public class ArenaHUD : MonoBehaviour
         int playerPlace = standings.FindIndex(s => s.isPlayer) + 1;
         bool won = playerPlace == 1;
 
-        const float rowHeight = 46f;
+        // HUD под таблицей прячем - иначе таймер и оружие просвечивают сквозь карточку.
+        foreach(Transform child in canvasRect) child.gameObject.SetActive(false);
+
+        const float rowHeight = 44f;
         RectTransform root = NewRect("Leaderboard", canvasRect, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
         root.gameObject.AddComponent<CanvasGroup>().alpha = 0f;
-        Stretch(Img("Dim", root, null, new Color(0f, 0f, 0f, 0.72f)).rectTransform);
+        Stretch(Img("Dim", root, null, new Color(0f, 0f, 0f, 0.8f)).rectTransform);
 
         float height = 250f + standings.Count * rowHeight + 120f;
         RectTransform card = Panel("Card", root, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(760f, height));
@@ -1916,6 +1922,18 @@ public class ArenaHUD : MonoBehaviour
             loseSubtitle.text = "Ваша машина уничтожена. Осталось соперников: " + alive;
             FadeIn(loseScreen);
         }
+    }
+
+    // Карточка целиком вписывается в окно любого размера: при нехватке места - уменьшается
+    // (FadeIn перед этим задал масштаб появления, его домножаем).
+    void FitToScreen(GameObject screen)
+    {
+        RectTransform card = screen.transform.Find("Card") as RectTransform;
+        if(card == null) return;
+        Vector2 space = canvasRect.rect.size - new Vector2(40f, 40f);
+        Vector2 size = card.sizeDelta;
+        float fit = Mathf.Min(1f, space.x / Mathf.Max(1f, size.x), space.y / Mathf.Max(1f, size.y));
+        card.localScale *= fit;
     }
 
     static void FadeIn(GameObject screen)
