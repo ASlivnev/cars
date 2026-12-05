@@ -39,6 +39,9 @@ public class CameraOcclusionHider : MonoBehaviour
     readonly Dictionary<Material, Material> fadeMaterials = new Dictionary<Material, Material>();
     readonly HashSet<Renderer> occludingNow = new HashSet<Renderer>();
     readonly List<Renderer> finished = new List<Renderer>();
+    // Буферы на каждый кадр - без новых массивов (в WebGL сборщик мусора работает каждый кадр).
+    readonly RaycastHit[] hitBuffer = new RaycastHit[32];
+    readonly List<Renderer> rendererBuffer = new List<Renderer>();
     // Не [SerializeField] - при пересборке скриптов с отключённым Domain Reload (включено в этом
     // проекте) Unity переносит в новый экземпляр компонента только сериализуемые поля, а это
     // остаётся null, даже если было проинициализировано инлайн или в Awake(). Поэтому создаём
@@ -88,11 +91,10 @@ public class CameraOcclusionHider : MonoBehaviour
         float distance = toTarget.magnitude - sphereRadius;
         if(distance <= 0f) return;
 
-        RaycastHit[] hits = Physics.SphereCastAll(transform.position, sphereRadius, toTarget.normalized, distance, occluderLayers, QueryTriggerInteraction.Ignore);
-        foreach(RaycastHit hit in hits){
-            foreach(Renderer rend in FindOccluderRoot(hit.collider.transform).GetComponentsInChildren<Renderer>()){
-                occludingNow.Add(rend);
-            }
+        int count = Physics.SphereCastNonAlloc(transform.position, sphereRadius, toTarget.normalized, hitBuffer, distance, occluderLayers, QueryTriggerInteraction.Ignore);
+        for(int i = 0; i < count; i++){
+            FindOccluderRoot(hitBuffer[i].collider.transform).GetComponentsInChildren(rendererBuffer);
+            foreach(Renderer rend in rendererBuffer) occludingNow.Add(rend);
         }
     }
 

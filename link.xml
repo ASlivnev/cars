@@ -1,0 +1,23 @@
+<!--
+  Код, который нельзя вырезать при сборке WebGL (Managed Stripping Level = Medium, см.
+  Assets/Editor/CrazyGamesSetup.cs). Линкер убирает то, на что нет прямых ссылок в коде.
+-->
+<linker>
+  <assembly fullname="Assembly-CSharp">
+    <!-- CrazyGames SDK: браузер вызывает его методы по имени (SendMessage из crazySDK.jslib),
+         ответы площадки разбираются JsonUtility в классы, которые код сам не создаёт. -->
+    <namespace fullname="CrazyGames" preserve="all"/>
+    <!-- Сохранение гаража (JsonUtility). -->
+    <type fullname="Garage" preserve="all"/>
+    <type fullname="Garage/CarState" preserve="all"/>
+    <type fullname="Garage/SaveData" preserve="all"/>
+  </assembly>
+  <!-- GameObject.CreatePrimitive добавляет коллайдер сам, в коде его типа нет - без этого
+       Unity при вырезании движка (Strip Engine Code) выкидывает CapsuleCollider и др. -->
+  <assembly fullname="UnityEngine.PhysicsModule">
+    <type fullname="UnityEngine.CapsuleCollider" preserve="all"/>
+    <type fullname="UnityEngine.SphereCollider" preserve="all"/>
+    <type fullname="UnityEngine.BoxCollider" preserve="all"/>
+    <type fullname="UnityEngine.MeshCollider" preserve="all"/>
+  </assembly>
+</linker>

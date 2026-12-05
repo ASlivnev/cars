@@ -25,9 +25,38 @@ public static class CrazyGamesBridge
         if(initStarted || !Usable) return;
         initStarted = true;
         CrazySDK.Init(() => {
+            // Площадка может попросить выключить звук (настройка игрока на CrazyGames).
+            ApplySettings(CrazySDK.Game.Settings);
+            CrazySDK.Game.AddSettingsChangeListener(ApplySettings);
             foreach(Action action in whenReady.ToArray()) action();
             whenReady.Clear();
         });
+    }
+
+    // Звук выключен на площадке - глушим всё, иначе действует кнопка звука игры (ArenaHUD).
+    public static bool PlatformMuted { get; private set; }
+    public static event Action PlatformMuteChanged;
+
+    static void ApplySettings(GameSettings settings)
+    {
+        bool muted = settings != null && settings.muteAudio;
+        if(muted == PlatformMuted) return;
+        PlatformMuted = muted;
+        PlatformMuteChanged?.Invoke();
+    }
+
+    // Телефон или планшет. На CrazyGames - по данным площадки о устройстве: определять по сенсорному
+    // экрану площадка запрещает (он есть у многих ноутбуков). Вне площадки - как говорит Unity.
+    public static bool IsMobileDevice
+    {
+        get
+        {
+            if(Usable && CrazySDK.IsInitialized && !Application.isEditor){
+                string type = CrazySDK.User.SystemInfo?.device?.type;
+                if(!string.IsNullOrEmpty(type)) return type == "mobile" || type == "tablet";
+            }
+            return Application.isMobilePlatform;
+        }
     }
 
     public static void WhenReady(Action action)

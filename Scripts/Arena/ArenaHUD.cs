@@ -130,6 +130,8 @@ public class ArenaHUD : MonoBehaviour
     bool wasPlayerDead;
     PrometeoCarController pendingSwitch;   // ArenaRound.PlayerSwitched - HUD перестраивается
     TMP_Text deathCarText, respawnHint;
+    string deathCarShown;
+    int deathRentShown;
     GameObject respawnButton;
 
     CanvasGroup trophyBanner;
@@ -157,8 +159,7 @@ public class ArenaHUD : MonoBehaviour
             }
         }
 
-        touchMode = forceTouchControls || Application.isMobilePlatform;
-        if(touchMode) SetupMobileScreen();
+        DetectTouchMode();
         TouchControls.ResetAll();
 
         BuildCanvas();
@@ -180,6 +181,7 @@ public class ArenaHUD : MonoBehaviour
         ArenaRound.PlayerSelected += OnPlayerSelected;
         ArenaRound.PlayerSwitched += OnPlayerSwitched;
         ArenaRound.TrophyEarned += OnTrophyEarned;
+        CrazyGamesBridge.PlatformMuteChanged += ApplyMute;
         if(ArenaRound.Instance != null) BuildRoundUI();
     }
 
@@ -191,6 +193,7 @@ public class ArenaHUD : MonoBehaviour
         ArenaRound.PlayerSelected -= OnPlayerSelected;
         ArenaRound.PlayerSwitched -= OnPlayerSwitched;
         ArenaRound.TrophyEarned -= OnTrophyEarned;
+        CrazyGamesBridge.PlatformMuteChanged -= ApplyMute;
         if(playerRing != null) Destroy(playerRing.transform.parent.gameObject);
     }
 
@@ -202,6 +205,7 @@ public class ArenaHUD : MonoBehaviour
             // Гараж читается из сохранений площадки - только после инициализации SDK.
             CrazyGamesBridge.WhenReady(() => {
                 Garage.Load();
+                DetectTouchMode();
                 BuildSelectionScreen();
             });
             return;
@@ -806,9 +810,10 @@ public class ArenaHUD : MonoBehaviour
         ApplyMute();
     }
 
+    // Звук выключен кнопкой игры или настройкой игрока на CrazyGames.
     void ApplyMute()
     {
-        bool muted = Muted;
+        bool muted = Muted || CrazyGamesBridge.PlatformMuted;
         AudioListener.volume = muted ? 0f : 1f;
         if(muteIcon != null){
             muteIcon.sprite = SpeakerSprite(!muted);
@@ -846,6 +851,16 @@ public class ArenaHUD : MonoBehaviour
     // тормоз/задний ход, ручник и огонь; слоты оружия внизу становятся кнопками. Прочность
     // переезжает наверх под таймер, спидометр - под радар, подсказки клавиш скрываются.
 
+    // Экранные кнопки - только на телефоне и планшете. На CrazyGames тип устройства берём у площадки
+    // (CrazyGamesBridge.IsMobileDevice), а не по наличию сенсорного экрана: у многих ноутбуков он
+    // тоже есть, и им кнопки не нужны.
+    void DetectTouchMode()
+    {
+        bool touch = forceTouchControls || CrazyGamesBridge.IsMobileDevice;
+        if(touch && !touchMode) SetupMobileScreen();
+        touchMode = touch;
+    }
+
     // Телефон можно держать как угодно: HUD, кнопки и экраны перестраиваются при повороте (ApplyLayout).
     void SetupMobileScreen()
     {
@@ -855,7 +870,9 @@ public class ArenaHUD : MonoBehaviour
         Screen.autorotateToLandscapeRight = true;
         Screen.orientation = ScreenOrientation.AutoRotation;
         Screen.sleepTimeout = SleepTimeout.NeverSleep;
-        Application.targetFrameRate = 60;
+        // В браузере частотой кадров управляет сам браузер - targetFrameRate там только мешает
+        // (рекомендация CrazyGames). В нативной мобильной сборке - 60.
+        if(Application.platform != RuntimePlatform.WebGLPlayer) Application.targetFrameRate = 60;
     }
 
     // ------------------------------------------------------------------ раскладка под экран
@@ -881,22 +898,42 @@ public class ArenaHUD : MonoBehaviour
             scaler.referenceResolution = reference;
             scaler.matchWidthOrHeight = match;
         }
-        if(!layoutApplied || portrait != layoutPortrait){
+        if(!layoutApplied || portrait != layoutPortrait || Screen.safeArea != lastSafeArea){
             layoutPortrait = portrait;
             layoutApplied = true;
+            lastSafeArea = Screen.safeArea;
             ApplyLayout();
         }
     }
 
-    static void Put(RectTransform rect, Vector2 anchor, Vector2 position, float scale = 1f)
+    // Отступы безопасной зоны экрана (вырез камеры, скруглённые углы, полоска жестов) в единицах
+    // canvas: в приложении CrazyGames игра идёт на весь экран телефона. Элементы у края сдвигаются
+    // внутрь на отступ своей стороны.
+    Vector4 safeInsets;   // слева, справа, снизу, сверху
+    Rect lastSafeArea;
+
+    void UpdateSafeInsets()
+    {
+        Rect safe = Screen.safeArea;
+        Vector2 canvasSize = canvasRect.rect.size;
+        if(Screen.width <= 0 || Screen.height <= 0 || canvasSize.x <= 0f) return;
+        float kx = canvasSize.x / Screen.width, ky = canvasSize.y / Screen.height;
+        safeInsets = new Vector4(safe.xMin * kx, (Screen.width - safe.xMax) * kx, safe.yMin * ky, (Screen.height - safe.yMax) * ky);
+    }
+
+    void Put(RectTransform rect, Vector2 anchor, Vector2 position, float scale = 1f)
     {
         if(rect == null) return;
         rect.anchorMin = rect.anchorMax = rect.pivot = anchor;
+        if(anchor.x == 0f) position.x += safeInsets.x;
+        if(anchor.x == 1f) position.x -= safeInsets.y;
+        if(anchor.y == 0f) position.y += safeInsets.z;
+        if(anchor.y == 1f) position.y -= safeInsets.w;
         rect.anchoredPosition = position;
         rect.localScale = Vector3.one * scale;
     }
 
-    static void Put(TMP_Text text, Vector2 anchor, Vector2 position, float scale = 1f)
+    void Put(TMP_Text text, Vector2 anchor, Vector2 position, float scale = 1f)
     {
         if(text != null) Put(text.rectTransform, anchor, position, scale);
     }
@@ -904,6 +941,7 @@ public class ArenaHUD : MonoBehaviour
     void ApplyLayout()
     {
         if(canvasRect == null) return;
+        UpdateSafeInsets();
         bool portrait = layoutPortrait;
         Vector2 top = new Vector2(0.5f, 1f), bottom = new Vector2(0.5f, 0f), center = new Vector2(0.5f, 0.5f);
         Vector2 topLeft = new Vector2(0f, 1f), topRight = new Vector2(1f, 1f);
@@ -1588,7 +1626,8 @@ public class ArenaHUD : MonoBehaviour
             rentText.gameObject.SetActive(alive && status != Garage.Status.Free);
             if(status == Garage.Status.Available){
                 float left = Garage.RentLeft(car);
-                rentText.text = "ВРЕМЯ МАШИНЫ " + Garage.FormatTime(left);
+                int total = Mathf.CeilToInt(left);
+                rentText.SetText("ВРЕМЯ МАШИНЫ {0}:{1:00}", (float)(total / 60), total % 60);
                 rentText.color = left < 60f ? Color.Lerp(AccentColor, Color.white, Mathf.PingPong(Time.time * 2f, 1f)) : DimTextColor;
             }else if(status != Garage.Status.Free){
                 rentText.text = "ВРЕМЯ МАШИНЫ ВЫШЛО · ПОСЛЕ ГИБЕЛИ ВЫБЕРИТЕ ДРУГУЮ В ГАРАЖЕ";
@@ -1601,7 +1640,7 @@ public class ArenaHUD : MonoBehaviour
             bool warn = afk != null && afk.IdleTime >= 4f;
             afkText.gameObject.SetActive(warn);
             if(warn){
-                afkText.text = "НЕТ ДЕЙСТВИЙ · САМОУНИЧТОЖЕНИЕ ЧЕРЕЗ " + Mathf.CeilToInt(afk.TimeLeft);
+                afkText.SetText("НЕТ ДЕЙСТВИЙ · САМОУНИЧТОЖЕНИЕ ЧЕРЕЗ {0}", Mathf.CeilToInt(afk.TimeLeft));
                 afkText.alpha = 0.6f + 0.4f * Mathf.Sin(Time.time * 10f);
             }
         }
@@ -1692,7 +1731,7 @@ public class ArenaHUD : MonoBehaviour
         }
 
         int seconds = Mathf.CeilToInt(round.TimeLeft);
-        timerText.text = (seconds / 60) + ":" + (seconds % 60).ToString("00");
+        timerText.SetText("{0}:{1:00}", (float)(seconds / 60), seconds % 60);
         timerText.color = seconds <= 10 && !round.IsOver
             ? Color.Lerp(Color.white, new Color(1f, 0.3f, 0.25f), Mathf.PingPong(Time.time * 2f, 1f))
             : Color.white;
@@ -1715,13 +1754,18 @@ public class ArenaHUD : MonoBehaviour
             bool ready = round.PlayerCanRespawn;
             respawnButton.SetActive(ready);
             deathCountdown.gameObject.SetActive(!ready);
-            deathCountdown.text = "Можно вернуться через " + Mathf.CeilToInt(round.RespawnTimeLeft(playerCar.name));
+            deathCountdown.SetText("Можно вернуться через {0}", Mathf.CeilToInt(round.RespawnTimeLeft(playerCar.name)));
             if(respawnHint != null) respawnHint.gameObject.SetActive(ready && !touchMode);
 
             string car = string.IsNullOrEmpty(respawnCar) ? Garage.Selected : respawnCar;
             Garage.Status status = Garage.StatusOf(car);
-            deathCarText.text = "МАШИНА: " + car.ToUpper()
-                + (status == Garage.Status.Available ? " · ЕЩЁ " + Garage.FormatTime(Garage.RentLeft(car)) : "");
+            // Строка пересобирается, только когда меняется машина или секунда аренды.
+            int rentSeconds = status == Garage.Status.Available ? Mathf.CeilToInt(Garage.RentLeft(car)) : -1;
+            if(car != deathCarShown || rentSeconds != deathRentShown){
+                deathCarShown = car;
+                deathRentShown = rentSeconds;
+                deathCarText.text = "МАШИНА: " + car.ToUpper() + (rentSeconds >= 0 ? " · ЕЩЁ " + Garage.FormatTime(rentSeconds) : "");
+            }
             if(ready && (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter))) RespawnPlayer();
             if(Input.GetKeyDown(KeyCode.G)) OpenGarage();
         }
@@ -1864,7 +1908,7 @@ public class ArenaHUD : MonoBehaviour
         trailRatio = ratio > trailRatio ? ratio : Mathf.MoveTowards(trailRatio, ratio, Time.deltaTime * 0.35f);
         healthTrail.anchorMax = new Vector2(trailRatio, 1f);
 
-        healthValue.text = Mathf.CeilToInt(playerHealth.currentHealth).ToString();
+        healthValue.SetText("{0}", Mathf.CeilToInt(playerHealth.currentHealth));
         healthValue.color = ratio < 0.3f ? Color.Lerp(Color.white, new Color(1f, 0.3f, 0.25f), Mathf.PingPong(Time.time * 3f, 1f)) : Color.white;
     }
 
@@ -1875,7 +1919,7 @@ public class ArenaHUD : MonoBehaviour
         float maxShown = Mathf.Max(120f, playerCar.GetMaxSpeed() * 1.4f);
         speedArc.fillAmount = Mathf.Lerp(speedArc.fillAmount, 0.75f * Mathf.Clamp01(speed / maxShown), Time.deltaTime * 10f);
         speedArc.color = playerNitro != null && playerNitro.IsBoosting ? ArenaPickup.ColorOf(ArenaPickup.PickupType.Nitro) : AccentColor;
-        speedValue.text = Mathf.RoundToInt(speed).ToString();
+        speedValue.SetText("{0}", Mathf.RoundToInt(speed));
     }
 
     void UpdateWeapons()
@@ -1910,7 +1954,7 @@ public class ArenaHUD : MonoBehaviour
             bool ready = playerAbility != null && !playerAbility.IsActive && playerAbility.CooldownLeft <= 0f;
             UpdateSlot(abilitySlot, playerAbility, ready ? 1 : 0);
             if(playerAbility != null && playerAbility.IsActive) abilitySlot.count.text = "ВКЛ";
-            else if(playerAbility != null && !ready) abilitySlot.count.text = Mathf.CeilToInt(playerAbility.CooldownLeft).ToString();
+            else if(playerAbility != null && !ready) abilitySlot.count.SetText("{0}", Mathf.CeilToInt(playerAbility.CooldownLeft));
         }
     }
 
@@ -1922,7 +1966,8 @@ public class ArenaHUD : MonoBehaviour
         if(slot.lastValue >= 0 && value > slot.lastValue) slot.pulse = 1f;
         slot.lastValue = value;
 
-        slot.count.text = available ? value.ToString() : "—";
+        if(available) slot.count.SetText("{0}", value);
+        else slot.count.text = "—";
         slot.group.alpha = available && value > 0 ? 1f : 0.4f;
 
         slot.pulse = Mathf.MoveTowards(slot.pulse, 0f, Time.deltaTime * 2.5f);
@@ -1976,7 +2021,7 @@ public class ArenaHUD : MonoBehaviour
             }
             pos.y = Mathf.Lerp(pos.y, targetY, Time.unscaledDeltaTime * 10f);
             row.anchoredPosition = pos;
-            if(scoreOrder[i].rank != null) scoreOrder[i].rank.text = (i + 1).ToString();
+            if(scoreOrder[i].rank != null) scoreOrder[i].rank.SetText("{0}", i + 1);
         }
         scoreDots.gameObject.SetActive(playerBelowTop);
         float height = 64f + rowHeight * (playerBelowTop ? ScoreboardTop + 2 : ScoreboardTop) + 10f;
@@ -2016,8 +2061,8 @@ public class ArenaHUD : MonoBehaviour
             }
 
             if(e.car != null){
-                e.rowFrags.text = FragBoard.GetFrags(e.carName).ToString();
-                if(ArenaRound.Instance != null) e.rowDeaths.text = ArenaRound.Instance.DeathsOf(e.carName).ToString();
+                e.rowFrags.SetText("{0}", FragBoard.GetFrags(e.carName));
+                if(ArenaRound.Instance != null) e.rowDeaths.SetText("{0}", ArenaRound.Instance.DeathsOf(e.carName));
             }
             float hp = dead || e.health == null ? 0f : Mathf.Clamp01(e.health.currentHealth / e.health.maxHealth);
             e.rowHealthFill.anchorMax = new Vector2(hp, 1f);
@@ -2029,8 +2074,8 @@ public class ArenaHUD : MonoBehaviour
         }
 
         lastPlayerFrags = playerFrags;
-        if(playerFragsText != null) playerFragsText.text = playerFrags.ToString();
-        if(playerDeathsText != null && ArenaRound.Instance != null && playerCar != null) playerDeathsText.text = ArenaRound.Instance.DeathsOf(playerCar.name).ToString();
+        if(playerFragsText != null) playerFragsText.SetText("{0}", playerFrags);
+        if(playerDeathsText != null && ArenaRound.Instance != null && playerCar != null) playerDeathsText.SetText("{0}", ArenaRound.Instance.DeathsOf(playerCar.name));
     }
 
     // Стрелка на радаре: направление - куда ехать к врагу относительно экрана, расстояние от
@@ -2084,12 +2129,12 @@ public class ArenaHUD : MonoBehaviour
         int frags = playerCar != null ? FragBoard.GetFrags(playerCar.name) : 0;
 
         if(winScreen.activeSelf){
-            winSubtitle.text = "Арена зачищена. Ваших фрагов: " + frags;
+            winSubtitle.SetText("Арена зачищена. Ваших фрагов: {0}", frags);
             FadeIn(winScreen);
             FitToScreen(winScreen);
         }
         if(loseScreen.activeSelf){
-            loseSubtitle.text = "Ваша машина уничтожена. Осталось соперников: " + alive;
+            loseSubtitle.SetText("Ваша машина уничтожена. Осталось соперников: {0}", alive);
             FadeIn(loseScreen);
             FitToScreen(loseScreen);
         }

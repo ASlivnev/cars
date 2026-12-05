@@ -40,7 +40,7 @@ Material:
     serializedVersion: 3
     m_TexEnvs:
     - _BaseMap:
-        m_Texture: {fileID: 6983701643236107813, guid: 3dd8c9848711547db8c3e972f5f7464a, type: 3}
+        m_Texture: {fileID: 2800000, guid: c57d1b4a6359e4c9ea3dfd3a412bd348, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _BumpMap:
@@ -64,7 +64,7 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _MainTex:
-        m_Texture: {fileID: 6983701643236107813, guid: 3dd8c9848711547db8c3e972f5f7464a, type: 3}
+        m_Texture: {fileID: 2800000, guid: c57d1b4a6359e4c9ea3dfd3a412bd348, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _MetallicGlossMap:
@@ -88,7 +88,7 @@ Material:
         m_Scale: {x: 0, y: 0}
         m_Offset: {x: 0, y: 0}
     - baseColorTexture:
-        m_Texture: {fileID: 6983701643236107813, guid: 3dd8c9848711547db8c3e972f5f7464a, type: 3}
+        m_Texture: {fileID: 2800000, guid: c57d1b4a6359e4c9ea3dfd3a412bd348, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - clearcoatRoughnessTexture:
@@ -112,11 +112,11 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - metallicRoughnessTexture:
-        m_Texture: {fileID: 8022499087761476943, guid: 3dd8c9848711547db8c3e972f5f7464a, type: 3}
+        m_Texture: {fileID: 2800000, guid: aff3adeb1815e41368ca3fc002f24e61, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - normalTexture:
-        m_Texture: {fileID: 5230624929818990856, guid: 3dd8c9848711547db8c3e972f5f7464a, type: 3}
+        m_Texture: {fileID: 2800000, guid: ccf96cd8bf41d41f1a04a4e5f9880271, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - occlusionTexture:
