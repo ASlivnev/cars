@@ -252,7 +252,7 @@ public class ArenaHUD : MonoBehaviour
         TouchControls.ResetAll();
         BuildPlayerUI(newCar);
         trailRatio = 1f;
-        ShowToast("ВЫ В БОЮ · " + newCar.name.ToUpper(), AccentColor);
+        ShowToast(Loc.F("hud.in_battle", Loc.CarName(newCar.name).ToUpper()), AccentColor);
     }
 
     // selected == null - игрок тот, у кого CarRole.isPlayer (сцена без выбора машины).
@@ -426,7 +426,7 @@ public class ArenaHUD : MonoBehaviour
         selectionContent = root;
         FitSelectionContent();
 
-        TMP_Text title = Txt("Title", root, garageMode ? "ГАРАЖ" : "ВЫБЕРИТЕ МАШИНУ", 58, AccentColor, TextAlignmentOptions.Center, numberFontAsset);
+        TMP_Text title = Txt("Title", root, Loc.T(garageMode ? "garage.title" : "select.title"), 58, AccentColor, TextAlignmentOptions.Center, numberFontAsset);
         Place(title.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, L.titleY), new Vector2(L.size.x - 40f, 80f));
         title.enableAutoSizing = true;
         title.fontSizeMin = 30f;
@@ -448,7 +448,7 @@ public class ArenaHUD : MonoBehaviour
         selectionView = view;
 
         // Закрытая машина: модель затемнена, поверх - "ЗАКРЫТА".
-        TMP_Text lockText = Txt("Lock", frame, "ЗАКРЫТА", 72, new Color(1f, 1f, 1f, 0.85f), TextAlignmentOptions.Center, numberFontAsset);
+        TMP_Text lockText = Txt("Lock", frame, Loc.T("select.locked"), 72, new Color(1f, 1f, 1f, 0.85f), TextAlignmentOptions.Center, numberFontAsset);
         Stretch(lockText.rectTransform);
         lockText.characterSpacing = 12f;
         if(numberFontAsset == null) lockText.fontStyle = FontStyles.Bold;
@@ -492,7 +492,7 @@ public class ArenaHUD : MonoBehaviour
         selectionStatus.fontSizeMax = 24f;
         selectionStatus.fontStyle = FontStyles.Bold;
         selectionStatus.characterSpacing = 2f;
-        adButton = TextButton(root, "Ad Button", "СМОТРЕТЬ РЕКЛАМУ И ОТКРЫТЬ", new Color(0.3f, 0.85f, 0.4f), new Vector2(0f, viewY - 100f), new Vector2(540f, 66f), 22, WatchAdForSelected, out TMP_Text adLabel);
+        adButton = TextButton(root, "Ad Button", Loc.T("select.watch_ad"), new Color(0.3f, 0.85f, 0.4f), new Vector2(0f, viewY - 100f), new Vector2(540f, 66f), 22, WatchAdForSelected, out TMP_Text adLabel);
         adLabel.characterSpacing = 1f;
         selectionAdNote = Txt("Ad Note", root, "", 16, new Color(1f, 1f, 1f, 0.8f), TextAlignmentOptions.Center);
         Place(selectionAdNote.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, viewY - 148f), new Vector2(600f, 24f));
@@ -506,9 +506,9 @@ public class ArenaHUD : MonoBehaviour
             maxSpeed = Mathf.Max(maxSpeed, car.GetMaxSpeed());
             if(rb != null) maxMass = Mathf.Max(maxMass, rb.mass);
         }
-        healthStat = StatRow(root, "ПРОЧНОСТЬ", new Color(0.35f, 0.95f, 0.45f), L.statY, maxHealth);
-        speedStat = StatRow(root, "СКОРОСТЬ", new Color(0.3f, 0.75f, 1f), L.statY - L.statStep, maxSpeed);
-        massStat = StatRow(root, "МАССА", AccentColor, L.statY - L.statStep * 2f, maxMass);
+        healthStat = StatRow(root, Loc.T("stat.durability"), new Color(0.35f, 0.95f, 0.45f), L.statY, maxHealth);
+        speedStat = StatRow(root, Loc.T("stat.speed"), new Color(0.3f, 0.75f, 1f), L.statY - L.statStep, maxSpeed);
+        massStat = StatRow(root, Loc.T("stat.mass"), AccentColor, L.statY - L.statStep * 2f, maxMass);
 
         // Точки-индикатор.
         const float dotGap = 22f;
@@ -531,18 +531,24 @@ public class ArenaHUD : MonoBehaviour
         colors.pressedColor = Color.Lerp(AccentColor, Color.black, 0.25f);
         goButton.colors = colors;
         goButton.onClick.AddListener(ConfirmSelection);
-        goLabel = Txt("Label", goImage.rectTransform, garageMode ? "ВЫБРАТЬ" : "В БОЙ", 34, new Color(0.08f, 0.08f, 0.1f), TextAlignmentOptions.Center);
+        goLabel = Txt("Label", goImage.rectTransform, Loc.T(garageMode ? "select.choose" : "select.go"), 34, new Color(0.08f, 0.08f, 0.1f), TextAlignmentOptions.Center);
         Stretch(goLabel.rectTransform);
         goLabel.fontStyle = FontStyles.Bold;
         goLabel.characterSpacing = 8f;
 
-        // В гараже посреди раунда - выход без смены машины.
-        if(garageMode){
-            TextButton(root, "Back Button", "НАЗАД", new Color(1f, 1f, 1f, 0.75f), L.backPos, new Vector2(200f, 60f), 24, CloseSelectionScreen, out _);
+        // Язык - на стартовом экране, если их больше одного. Смена перезагружает сцену: весь
+        // интерфейс строится заново уже на новом языке (раунд ещё не начался - терять нечего).
+        if(!garageMode && Loc.Languages.Count > 1){
+            // Слева вверху - там, где в гараже "НАЗАД" (справа вверху - кнопка звука).
+            TextButton(root, "Language Button", CurrentLanguageName(), new Color(1f, 1f, 1f, 0.75f), L.backPos, new Vector2(200f, 60f), 22, NextLanguage, out _);
         }
 
-        TMP_Text hint = Txt("Hint", root, touchMode ? "‹ ›  ВЫБОР     ВЕДИТЕ ПАЛЬЦЕМ ПО МАШИНЕ  ПОВЕРНУТЬ"
-            : "← →  ВЫБОР     ENTER  " + (garageMode ? "ВЫБРАТЬ     ESC  НАЗАД" : "В БОЙ") + "     МЫШЬ  ПОВЕРНУТЬ     M  ЗВУК", touchMode ? 20 : 15, DimTextColor, TextAlignmentOptions.Center);
+        // В гараже посреди раунда - выход без смены машины.
+        if(garageMode){
+            TextButton(root, "Back Button", Loc.T("select.back"), new Color(1f, 1f, 1f, 0.75f), L.backPos, new Vector2(200f, 60f), 24, CloseSelectionScreen, out _);
+        }
+
+        TMP_Text hint = Txt("Hint", root, Loc.T(touchMode ? "select.hint_touch" : garageMode ? "garage.hint_keys" : "select.hint_keys"), touchMode ? 20 : 15, DimTextColor, TextAlignmentOptions.Center);
         Place(hint.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, L.hintY), new Vector2(L.size.x - 40f, 28f));
         hint.enableAutoSizing = true;
         hint.fontSizeMin = 10f;
@@ -551,6 +557,25 @@ public class ArenaHUD : MonoBehaviour
 
         selectionScreen = canvasGo;
         ShowSelected(0);
+    }
+
+    static string CurrentLanguageName()
+    {
+        foreach(Loc.LanguageInfo language in Loc.Languages){
+            if(language.code == Loc.Language) return language.name;
+        }
+        return Loc.Language;
+    }
+
+    void NextLanguage()
+    {
+        IReadOnlyList<Loc.LanguageInfo> languages = Loc.Languages;
+        int index = 0;
+        for(int i = 0; i < languages.Count; i++){
+            if(languages[i].code == Loc.Language) index = i;
+        }
+        Loc.SetLanguage(languages[(index + 1) % languages.Count].code);
+        UnityEngine.SceneManagement.SceneManager.LoadScene(UnityEngine.SceneManagement.SceneManager.GetActiveScene().buildIndex);
     }
 
     // Кнопка с надписью (гараж, экран гибели).
@@ -586,19 +611,19 @@ public class ArenaHUD : MonoBehaviour
 
         switch(status){
             case Garage.Status.Free:
-                selectionStatus.text = "ДОСТУПНА ВСЕГДА";
+                selectionStatus.text = Loc.T("status.free");
                 selectionStatus.color = new Color(0.4f, 0.95f, 0.5f);
                 break;
             case Garage.Status.Available:
-                selectionStatus.text = "ТРОФЕЙ · ДОСТУПНА ЕЩЁ " + Garage.FormatTime(Garage.RentLeft(car)) + " ИГРЫ";
+                selectionStatus.text = Loc.F("status.available", Garage.FormatTime(Garage.RentLeft(car)));
                 selectionStatus.color = new Color(0.4f, 0.95f, 0.5f);
                 break;
             case Garage.Status.Cooldown:
-                selectionStatus.text = "ВРЕМЯ ВЫШЛО · ОТКРОЕТСЯ ЧЕРЕЗ " + Garage.FormatTime(Garage.CooldownLeft(car));
+                selectionStatus.text = Loc.F("status.cooldown", Garage.FormatTime(Garage.CooldownLeft(car)));
                 selectionStatus.color = AccentColor;
                 break;
             default:
-                selectionStatus.text = "ЗАКРЫТА · УНИЧТОЖЬТЕ ЭТУ МАШИНУ В БОЮ — ОНА ПОПАДЁТ В ГАРАЖ";
+                selectionStatus.text = Loc.T("status.locked");
                 selectionStatus.color = new Color(1f, 0.4f, 0.3f);
                 break;
         }
@@ -606,13 +631,13 @@ public class ArenaHUD : MonoBehaviour
         selectionLock.SetActive(!usable);
         selectionView.color = usable ? Color.white : new Color(0.35f, 0.35f, 0.38f);
         goImage.GetComponent<Button>().interactable = usable;
-        goLabel.text = usable ? (garageMode ? "ВЫБРАТЬ" : "В БОЙ") : "ЗАКРЫТА";
+        goLabel.text = Loc.T(usable ? (garageMode ? "select.choose" : "select.go") : "select.locked");
 
         bool canWatch = status == Garage.Status.Cooldown;
         adButton.gameObject.SetActive(canWatch);
         adButton.GetComponent<Button>().interactable = CrazyGamesBridge.RewardedAvailable && !CrazyGamesBridge.AdInProgress;
         selectionAdNote.gameObject.SetActive(canWatch);
-        if(canWatch && selectionAdNote.text == "") selectionAdNote.text = CrazyGamesBridge.RewardedAvailable ? "НЕОБЯЗАТЕЛЬНО · ОТКРОЕТ МАШИНУ НА 10 МИНУТ" : "РЕКЛАМА НЕДОСТУПНА";
+        if(canWatch && selectionAdNote.text == "") selectionAdNote.text = Loc.T(CrazyGamesBridge.RewardedAvailable ? "ad.note" : "ad.unavailable");
 
         for(int i = 0; i < selectionDots.Count; i++){
             bool dotUsable = Garage.IsUsable(selectionCars[i].name);
@@ -630,10 +655,10 @@ public class ArenaHUD : MonoBehaviour
                 Garage.UnlockByAd(car);
                 if(selectionAdNote != null) selectionAdNote.text = "";
                 selectionPulse = 1f;
-                ShowToast(car.ToUpper() + " ОТКРЫТА НА 10 МИНУТ", new Color(0.4f, 0.95f, 0.5f));
+                ShowToast(Loc.F("ad.unlocked", Loc.CarName(car).ToUpper()), new Color(0.4f, 0.95f, 0.5f));
             },
             () => {
-                if(selectionAdNote != null) selectionAdNote.text = "РЕКЛАМА СЕЙЧАС НЕДОСТУПНА — ПОПРОБУЙТЕ ПОЗЖЕ";
+                if(selectionAdNote != null) selectionAdNote.text = Loc.T("ad.failed");
             });
     }
 
@@ -685,21 +710,21 @@ public class ArenaHUD : MonoBehaviour
         PrometeoCarController car = selectionCars[selectionIndex];
         previewStage.Show(car, direction);
 
-        selectionName.text = car.name.ToUpper();
+        selectionName.text = Loc.CarName(car.name).ToUpper();
         selectionCounter.text = (selectionIndex + 1) + " / " + selectionCars.Count;
         CarAbility ability = car.GetComponent<CarAbility>();
-        selectionSpecial.text = car.GetComponent<KamikazeCar>() != null ? "ОСОБАЯ МАШИНА: ТАРАН-ПОДРЫВ — 50% ПРОЧНОСТИ ЦЕЛИ, САМ ГИБНЕТ"
-            : car.GetComponent<SpikedRear>() != null ? "ОСОБАЯ МАШИНА: КОЛЮЧАЯ КОРМА — КТО ТАРАНИТ СЗАДИ, САМ ПОЛУЧАЕТ УРОН"
-            : UnlimitedJumps(car) ? "СУПЕРСПОСОБНОСТЬ: БЕСКОНЕЧНЫЕ ПРЫЖКИ"
-            : car.name == CarBalance.FrigateCar ? "ФРЕГАТ: БОРТОВЫЕ ПУЛЕМЁТЫ — ОГОНЬ ВЛЕВО [" + (touchMode ? "ВЛЕВО" : "Q") + "] И ВПРАВО [" + (touchMode ? "ВПРАВО" : "E") + "], ПАТРОНЫ БЕСКОНЕЧНЫ · ДРУГОГО ОРУЖИЯ И БОНУСОВ НЕТ"
-            : car.name == CarBalance.ScoutCar ? "РАЗВЕДЧИК: БОНУСЫ ВИДНЫ НА РАДАРЕ, РАДАР ДАЛЬШЕ В " + (CarBalance.ScoutRadarRange / radarRange).ToString("0.#") + " РАЗА"
-            : car.name == "Bronevik" ? "БРОНЕВИК: БЕСКОНЕЧНЫЙ ПУЛЕМЁТ · НИТРО, МИН, ПРЫЖКА И БОНУСОВ НЕТ"
-            : car.GetComponent<JammerAura>() != null ? "ГЛУШИЛКА: В РАДИУСЕ " + Mathf.RoundToInt(car.GetComponent<JammerAura>().radius) + " М ВРАГИ БЕЗ ОРУЖИЯ И СПОСОБНОСТЕЙ, МАГНИТ И СИРЕНА ТУДА НЕ ДОСТАЮТ"
-            : car.GetComponent<ToxicAura>() != null ? "ЯДОВИТОЕ ОБЛАКО: КТО РЯДОМ, ЗАРАЖАЕТСЯ — 3 С ПО −1 ПРОЧНОСТИ"
-            : car.name == "CadillacCar" ? "КАТАФАЛК: ВМЕСТО МИН — ГРОБЫ, " + Mathf.RoundToInt(CarBalance.CoffinDamage) + " УРОНА"
-            : car.name == "LadaCar" ? "ОСОБЕННОСТЬ: +" + CarBalance.LadaExtraAmmo + " ПАТРОНОВ К ПУЛЕМЁТУ"
-            : ability != null ? "СПОСОБНОСТЬ [" + (touchMode ? "СПЕЦ" : KeyName(ability.activateKey)) + "]: " + ability.Description
-                + (car.name == "Magnetron" ? " · БЕЗ МИН" : "")
+        selectionSpecial.text = car.GetComponent<KamikazeCar>() != null ? Loc.T("special.kamikaze")
+            : car.GetComponent<SpikedRear>() != null ? Loc.T("special.spiked")
+            : UnlimitedJumps(car) ? Loc.T("special.jumps")
+            : car.name == CarBalance.FrigateCar ? Loc.F("special.frigate", touchMode ? Loc.T("slot.left") : "Q", touchMode ? Loc.T("slot.right") : "E")
+            : car.name == CarBalance.ScoutCar ? Loc.F("special.scout", (CarBalance.ScoutRadarRange / radarRange).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))
+            : car.name == "Bronevik" ? Loc.T("special.armored")
+            : car.GetComponent<JammerAura>() != null ? Loc.F("special.jammer", Mathf.RoundToInt(car.GetComponent<JammerAura>().radius))
+            : car.GetComponent<ToxicAura>() != null ? Loc.T("special.toxic")
+            : car.name == "CadillacCar" ? Loc.F("special.hearse", Mathf.RoundToInt(CarBalance.CoffinDamage))
+            : car.name == "LadaCar" ? Loc.F("special.lada", CarBalance.LadaExtraAmmo)
+            : ability != null ? Loc.F("special.ability", touchMode ? Loc.T("key.special_touch") : KeyName(ability.activateKey), ability.Description)
+                + (car.name == "Magnetron" ? Loc.T("special.no_mines") : "")
             : "";
 
         CarHealth health = car.GetComponent<CarHealth>();
@@ -1020,12 +1045,12 @@ public class ArenaHUD : MonoBehaviour
         HoldButton(root, "Right", new Vector2(0f, 0f), new Vector2(270f, 40f), new Vector2(210f, 210f), -90f, null, v => TouchControls.Right = v);
 
         // Педали и действия.
-        HoldButton(root, "Gas", new Vector2(1f, 0f), new Vector2(-40f, 40f), new Vector2(220f, 270f), 0f, "ГАЗ", v => TouchControls.Gas = v);
-        HoldButton(root, "Brake", new Vector2(1f, 0f), new Vector2(-280f, 40f), new Vector2(180f, 180f), 180f, "ТОРМОЗ", v => TouchControls.Reverse = v);
-        HoldButton(root, "Handbrake", new Vector2(1f, 0f), new Vector2(-280f, 240f), new Vector2(180f, 90f), float.NaN, "РУЧНИК", v => TouchControls.Handbrake = v);
+        HoldButton(root, "Gas", new Vector2(1f, 0f), new Vector2(-40f, 40f), new Vector2(220f, 270f), 0f, Loc.T("touch.gas"), v => TouchControls.Gas = v);
+        HoldButton(root, "Brake", new Vector2(1f, 0f), new Vector2(-280f, 40f), new Vector2(180f, 180f), 180f, Loc.T("touch.brake"), v => TouchControls.Reverse = v);
+        HoldButton(root, "Handbrake", new Vector2(1f, 0f), new Vector2(-280f, 240f), new Vector2(180f, 90f), float.NaN, Loc.T("touch.handbrake"), v => TouchControls.Handbrake = v);
         // У фрегата вместо кнопки "ОГОНЬ" - слоты бортов (ниже).
         if(rightBroadsideSlot == null){
-            HoldButton(root, "Fire", new Vector2(1f, 0f), new Vector2(-40f, 330f), new Vector2(220f, 150f), float.NaN, "ОГОНЬ", v => TouchControls.Fire = v,
+            HoldButton(root, "Fire", new Vector2(1f, 0f), new Vector2(-40f, 330f), new Vector2(220f, 150f), float.NaN, Loc.T("touch.fire"), v => TouchControls.Fire = v,
                 ArenaPickup.ColorOf(ArenaPickup.PickupType.MachineGun));
         }
 
@@ -1105,7 +1130,7 @@ public class ArenaHUD : MonoBehaviour
 
         toastRoot = NewRect("Toasts", canvasRect, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -40f), new Vector2(700f, 300f));
 
-        TMP_Text hint = Txt("Controls Hint", canvasRect, "СТРЕЛКИ — ЕЗДА    ПРОБЕЛ — РУЧНИК", 15, DimTextColor, TextAlignmentOptions.Center);
+        TMP_Text hint = Txt("Controls Hint", canvasRect, Loc.T("hud.controls_hint"), 15, DimTextColor, TextAlignmentOptions.Center);
         Place(hint.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 148f), new Vector2(700f, 24f));
         hint.characterSpacing = 4f;
     }
@@ -1114,7 +1139,7 @@ public class ArenaHUD : MonoBehaviour
     {
         RectTransform panel = Panel("Health Panel", canvasRect, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(30f, 30f), new Vector2(430f, 104f));
 
-        TMP_Text label = Txt("Label", panel, "ПРОЧНОСТЬ", 17, DimTextColor, TextAlignmentOptions.TopLeft);
+        TMP_Text label = Txt("Label", panel, Loc.T("stat.durability"), 17, DimTextColor, TextAlignmentOptions.TopLeft);
         Place(label.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(22f, -14f), new Vector2(200f, 24f));
         label.characterSpacing = 6f;
 
@@ -1153,7 +1178,7 @@ public class ArenaHUD : MonoBehaviour
         speedValue = Txt("Value", root, "0", 86, Color.white, TextAlignmentOptions.Center, numberFontAsset);
         Place(speedValue.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 8f), new Vector2(200f, 100f));
 
-        TMP_Text units = Txt("Units", root, "КМ/Ч", 16, DimTextColor, TextAlignmentOptions.Center);
+        TMP_Text units = Txt("Units", root, Loc.T("hud.kmh"), 16, DimTextColor, TextAlignmentOptions.Center);
         Place(units.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -44f), new Vector2(120f, 24f));
         units.characterSpacing = 6f;
     }
@@ -1184,7 +1209,7 @@ public class ArenaHUD : MonoBehaviour
         radarPlayer = Img("Player", radarRoot, TriangleSprite(), Color.white).rectTransform;
         Place(radarPlayer, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(16f, 20f));
 
-        radarLabel = Txt("Label", radarRoot, "РАДАР", 13, DimTextColor, TextAlignmentOptions.Center);
+        radarLabel = Txt("Label", radarRoot, Loc.T("hud.radar"), 13, DimTextColor, TextAlignmentOptions.Center);
         Place(radarLabel.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 1f), new Vector2(0f, -6f), new Vector2(160f, 20f));
         radarLabel.characterSpacing = 6f;
     }
@@ -1192,7 +1217,7 @@ public class ArenaHUD : MonoBehaviour
     void SetScoutRadar(bool scout)
     {
         playerIsScout = scout;
-        if(radarLabel != null) radarLabel.text = scout ? "РАДАР РАЗВЕДЧИКА" : "РАДАР";
+        if(radarLabel != null) radarLabel.text = Loc.T(scout ? "hud.radar_scout" : "hud.radar");
         if(!scout) foreach(RectTransform blip in pickupBlips) blip.gameObject.SetActive(false);
     }
 
@@ -1264,13 +1289,13 @@ public class ArenaHUD : MonoBehaviour
         scoreboard = Panel("Scoreboard", canvasRect, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(30f, -30f), new Vector2(430f, height));
         if(touchMode) scoreboard.localScale = Vector3.one * 0.8f;
 
-        TMP_Text title = Txt("Title", scoreboard, "ТАБЛИЦА", 17, DimTextColor, TextAlignmentOptions.TopLeft);
+        TMP_Text title = Txt("Title", scoreboard, Loc.T("hud.scoreboard"), 17, DimTextColor, TextAlignmentOptions.TopLeft);
         Place(title.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(22f, -18f), new Vector2(200f, 24f));
         title.characterSpacing = 6f;
 
-        TMP_Text fragsHeader = Txt("Frags Header", scoreboard, "ФРАГИ", 12, DimTextColor, TextAlignmentOptions.Right);
+        TMP_Text fragsHeader = Txt("Frags Header", scoreboard, Loc.T("hud.frags"), 12, DimTextColor, TextAlignmentOptions.Right);
         Place(fragsHeader.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-78f, -44f), new Vector2(60f, 16f));
-        TMP_Text deathsHeader = Txt("Deaths Header", scoreboard, "СМЕРТИ", 12, DimTextColor, TextAlignmentOptions.Right);
+        TMP_Text deathsHeader = Txt("Deaths Header", scoreboard, Loc.T("hud.deaths"), 12, DimTextColor, TextAlignmentOptions.Right);
         Place(deathsHeader.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-18f, -44f), new Vector2(60f, 16f));
 
         float y = -64f;
@@ -1284,7 +1309,7 @@ public class ArenaHUD : MonoBehaviour
             playerRankText = RankText(row, AccentColor);
             Image icon = Img("Icon", row, CircleSprite(), Color.white);
             Place(icon.rectTransform, new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(32f, 0f), new Vector2(12f, 12f));
-            TMP_Text name = Txt("Name", row, "ВЫ · " + playerCar.name, 19, Color.white, TextAlignmentOptions.Left);
+            TMP_Text name = Txt("Name", row, Loc.F("hud.you", Loc.CarName(playerCar.name)), 19, Color.white, TextAlignmentOptions.Left);
             Place(name.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(50f, 0f), new Vector2(220f, rowHeight));
             name.fontStyle = FontStyles.Bold;
             playerFragsText = Txt("Frags", row, "0", 26, AccentColor, TextAlignmentOptions.Right, numberFontAsset);
@@ -1303,7 +1328,7 @@ public class ArenaHUD : MonoBehaviour
             Place(icon.rectTransform, new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(32f, 0f), new Vector2(14f, 16f));
             e.rowRank = RankText(row, DimTextColor);
 
-            e.rowName = Txt("Name", row, e.car.name, 19, Color.white, TextAlignmentOptions.Left);
+            e.rowName = Txt("Name", row, Loc.CarName(e.car.name), 19, Color.white, TextAlignmentOptions.Left);
             Place(e.rowName.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(50f, 0f), new Vector2(170f, rowHeight));
 
             RectTransform barBg = Img("Health Bg", row, RoundedSprite(), new Color(1f, 1f, 1f, 0.1f)).rectTransform;
@@ -1337,7 +1362,7 @@ public class ArenaHUD : MonoBehaviour
         RectTransform bar = NewRect("Weapons", canvasRect, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 30f), new Vector2(4 * 150f + 3 * 14f, 104f));
         weaponsBar = bar;
         weaponsGroup = bar.gameObject.AddComponent<CanvasGroup>();
-        jammedText = Txt("Jammed", canvasRect, "ПОМЕХИ · ОРУЖИЕ ЗАГЛУШЕНО", 22, JammerAura.JamColor, TextAlignmentOptions.Center);
+        jammedText = Txt("Jammed", canvasRect, Loc.T("hud.jammed"), 22, JammerAura.JamColor, TextAlignmentOptions.Center);
         Place(jammedText.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 144f), new Vector2(600f, 30f));
         jammedText.characterSpacing = 4f;
         jammedText.gameObject.SetActive(false);
@@ -1346,15 +1371,15 @@ public class ArenaHUD : MonoBehaviour
         if(playerCar != null && playerCar.name == CarBalance.FrigateCar){
             bar.sizeDelta = new Vector2(2 * 150f + 14f, 104f);
             Color gunColor = ArenaPickup.ColorOf(ArenaPickup.PickupType.MachineGun);
-            gunsSlot = WeaponSlotUI(bar, 0, "ВЛЕВО", KeyName(playerGuns != null ? playerGuns.fireLeftKey : KeyCode.Q), gunColor);
-            rightBroadsideSlot = WeaponSlotUI(bar, 1, "ВПРАВО", KeyName(playerGuns != null ? playerGuns.fireRightKey : KeyCode.E), gunColor);
+            gunsSlot = WeaponSlotUI(bar, 0, Loc.T("slot.left"), KeyName(playerGuns != null ? playerGuns.fireLeftKey : KeyCode.Q), gunColor);
+            rightBroadsideSlot = WeaponSlotUI(bar, 1, Loc.T("slot.right"), KeyName(playerGuns != null ? playerGuns.fireRightKey : KeyCode.E), gunColor);
             return;
         }
 
-        nitroSlot = WeaponSlotUI(bar, 0, "НИТРО", KeyName(playerNitro != null ? playerNitro.activateKey : KeyCode.Q), ArenaPickup.ColorOf(ArenaPickup.PickupType.Nitro));
-        gunsSlot = WeaponSlotUI(bar, 1, "ПУЛЕМЁТ", KeyName(playerGuns != null ? playerGuns.fireKey : KeyCode.LeftControl), ArenaPickup.ColorOf(ArenaPickup.PickupType.MachineGun));
-        minesSlot = WeaponSlotUI(bar, 2, playerMines != null && playerMines.flatDamage > 0f ? "ГРОБЫ" : "МИНЫ", KeyName(playerMines != null ? playerMines.dropKey : KeyCode.F), ArenaPickup.ColorOf(ArenaPickup.PickupType.Mines));
-        jumpSlot = WeaponSlotUI(bar, 3, "ПРЫЖОК", KeyName(playerJump != null ? playerJump.activateKey : KeyCode.R), ArenaPickup.ColorOf(ArenaPickup.PickupType.Jump));
+        nitroSlot = WeaponSlotUI(bar, 0, Loc.T("slot.nitro"), KeyName(playerNitro != null ? playerNitro.activateKey : KeyCode.Q), ArenaPickup.ColorOf(ArenaPickup.PickupType.Nitro));
+        gunsSlot = WeaponSlotUI(bar, 1, Loc.T("slot.gun"), KeyName(playerGuns != null ? playerGuns.fireKey : KeyCode.LeftControl), ArenaPickup.ColorOf(ArenaPickup.PickupType.MachineGun));
+        minesSlot = WeaponSlotUI(bar, 2, playerMines != null && playerMines.flatDamage > 0f ? Loc.T("slot.coffins") : Loc.T("slot.mines"), KeyName(playerMines != null ? playerMines.dropKey : KeyCode.F), ArenaPickup.ColorOf(ArenaPickup.PickupType.Mines));
+        jumpSlot = WeaponSlotUI(bar, 3, Loc.T("slot.jump"), KeyName(playerJump != null ? playerJump.activateKey : KeyCode.R), ArenaPickup.ColorOf(ArenaPickup.PickupType.Jump));
 
         // Особая способность машины (магнит, лёд...) - пятый слот; без неё бар из четырёх.
         playerAbility = playerCar != null ? playerCar.GetComponent<CarAbility>() : null;
@@ -1398,8 +1423,8 @@ public class ArenaHUD : MonoBehaviour
 
     void BuildEndScreens()
     {
-        winScreen = EndScreen("Win Screen", "ПОБЕДА", new Color(1f, 0.82f, 0.25f), out winSubtitle);
-        loseScreen = EndScreen("Lose Screen", "ПОРАЖЕНИЕ", new Color(1f, 0.3f, 0.25f), out loseSubtitle);
+        winScreen = EndScreen("Win Screen", Loc.T("end.victory"), new Color(1f, 0.82f, 0.25f), out winSubtitle);
+        loseScreen = EndScreen("Lose Screen", Loc.T("end.defeat"), new Color(1f, 0.3f, 0.25f), out loseSubtitle);
     }
 
     GameObject EndScreen(string objectName, string title, Color color, out TMP_Text subtitle)
@@ -1437,7 +1462,7 @@ public class ArenaHUD : MonoBehaviour
         btn.colors = colors;
         btn.onClick.AddListener(() => { if(gameManager != null) gameManager.RestartScene(); });
 
-        TMP_Text label = Txt("Label", button, "ИГРАТЬ СНОВА", 26, new Color(0.08f, 0.08f, 0.1f), TextAlignmentOptions.Center);
+        TMP_Text label = Txt("Label", button, Loc.T("end.play_again"), 26, new Color(0.08f, 0.08f, 0.1f), TextAlignmentOptions.Center);
         Stretch(label.rectTransform);
         label.fontStyle = FontStyles.Bold;
         label.characterSpacing = 4f;
@@ -1497,14 +1522,14 @@ public class ArenaHUD : MonoBehaviour
         RectTransform timerPanel = Panel("Timer", canvasRect, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -24f), new Vector2(210f, 74f));
         timerText = Txt("Time", timerPanel, "3:00", 60, Color.white, TextAlignmentOptions.Center, numberFontAsset);
         Stretch(timerText.rectTransform);
-        TMP_Text caption = Txt("Caption", timerPanel, "РАУНД", 11, DimTextColor, TextAlignmentOptions.Center);
+        TMP_Text caption = Txt("Caption", timerPanel, Loc.T("hud.round"), 11, DimTextColor, TextAlignmentOptions.Center);
         Place(caption.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 1f), new Vector2(0f, -4f), new Vector2(120f, 16f));
         caption.characterSpacing = 6f;
 
         // Пока машина игрока уничтожена - затемнение и обратный отсчёт до возрождения.
         RectTransform overlay = NewRect("Death Overlay", canvasRect, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
         Stretch(Img("Dim", overlay, null, new Color(0.25f, 0f, 0f, 0.35f)).rectTransform);
-        TMP_Text title = Txt("Title", overlay, "ВЫ УНИЧТОЖЕНЫ", 72, new Color(1f, 0.32f, 0.25f), TextAlignmentOptions.Center);
+        TMP_Text title = Txt("Title", overlay, Loc.T("death.title"), 72, new Color(1f, 0.32f, 0.25f), TextAlignmentOptions.Center);
         Place(title.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 40f), new Vector2(1000f, 100f));
         title.fontStyle = FontStyles.Bold;
         title.characterSpacing = 6f;
@@ -1517,10 +1542,10 @@ public class ArenaHUD : MonoBehaviour
         Place(deathCountdown.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 10f), new Vector2(800f, 50f));
 
         // "В БОЙ!" - только после отсчёта; сам игрок не возрождается. Гараж - в любой момент.
-        respawnButton = TextButton(overlay, "Respawn Button", "В БОЙ!", AccentColor, new Vector2(0f, -70f), new Vector2(380f, 84f), 38, RespawnPlayer, out TMP_Text respawnLabel).gameObject;
+        respawnButton = TextButton(overlay, "Respawn Button", Loc.T("death.fight"), AccentColor, new Vector2(0f, -70f), new Vector2(380f, 84f), 38, RespawnPlayer, out TMP_Text respawnLabel).gameObject;
         respawnLabel.characterSpacing = 8f;
-        TextButton(overlay, "Garage Button", "ГАРАЖ", new Color(1f, 1f, 1f, 0.85f), new Vector2(0f, -172f), new Vector2(300f, 64f), 28, OpenGarage, out _);
-        respawnHint = Txt("Hint", overlay, touchMode ? "" : "ENTER — В БОЙ     G — ГАРАЖ", 15, DimTextColor, TextAlignmentOptions.Center);
+        TextButton(overlay, "Garage Button", Loc.T("death.garage"), new Color(1f, 1f, 1f, 0.85f), new Vector2(0f, -172f), new Vector2(300f, 64f), 28, OpenGarage, out _);
+        respawnHint = Txt("Hint", overlay, touchMode ? "" : Loc.T("death.hint"), 15, DimTextColor, TextAlignmentOptions.Center);
         Place(respawnHint.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -232f), new Vector2(800f, 24f));
         respawnHint.characterSpacing = 4f;
         // Всё, кроме затемнения, - в центральный контейнер: его масштаб подстраивает ApplyLayout.
@@ -1575,7 +1600,7 @@ public class ArenaHUD : MonoBehaviour
         stripe.offsetMin = new Vector2(20f, -9f);
         stripe.offsetMax = new Vector2(-20f, -3f);
 
-        TMP_Text title = Txt("Title", banner, "ТРОФЕЙ!", 60, gold, TextAlignmentOptions.Center, numberFontAsset);
+        TMP_Text title = Txt("Title", banner, Loc.T("trophy.title"), 60, gold, TextAlignmentOptions.Center, numberFontAsset);
         Place(title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -10f), new Vector2(800f, 70f));
         title.characterSpacing = 10f;
         if(numberFontAsset == null) title.fontStyle = FontStyles.Bold;
@@ -1583,7 +1608,7 @@ public class ArenaHUD : MonoBehaviour
         Place(trophyName.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -80f), new Vector2(800f, 40f));
         trophyName.fontStyle = FontStyles.Bold;
         trophyName.characterSpacing = 3f;
-        TMP_Text hint = Txt("Hint", banner, "ОНА ОТКРЫТА НА 10 МИНУТ · ВЫБРАТЬ МОЖНО В ГАРАЖЕ ПОСЛЕ ГИБЕЛИ", 16, DimTextColor, TextAlignmentOptions.Center);
+        TMP_Text hint = Txt("Hint", banner, Loc.T("trophy.hint"), 16, DimTextColor, TextAlignmentOptions.Center);
         Place(hint.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -124f), new Vector2(800f, 26f));
         hint.characterSpacing = 2f;
 
@@ -1596,7 +1621,7 @@ public class ArenaHUD : MonoBehaviour
     void OnTrophyEarned(string carName)
     {
         if(trophyBanner == null) return;
-        trophyName.text = carName.ToUpper() + " ДОБАВЛЕНА В ГАРАЖ";
+        trophyName.text = Loc.F("trophy.added", Loc.CarName(carName).ToUpper());
         trophyBanner.gameObject.SetActive(true);
         trophyAge = 0f;
     }
@@ -1630,10 +1655,10 @@ public class ArenaHUD : MonoBehaviour
             if(status == Garage.Status.Available){
                 float left = Garage.RentLeft(car);
                 int total = Mathf.CeilToInt(left);
-                rentText.SetText("ВРЕМЯ МАШИНЫ {0}:{1:00}", (float)(total / 60), total % 60);
+                rentText.SetText(Loc.T("rent.left"), (float)(total / 60), total % 60);
                 rentText.color = left < 60f ? Color.Lerp(AccentColor, Color.white, Mathf.PingPong(Time.time * 2f, 1f)) : DimTextColor;
             }else if(status != Garage.Status.Free){
-                rentText.text = "ВРЕМЯ МАШИНЫ ВЫШЛО · ПОСЛЕ ГИБЕЛИ ВЫБЕРИТЕ ДРУГУЮ В ГАРАЖЕ";
+                rentText.text = Loc.T("rent.expired");
                 rentText.color = new Color(1f, 0.4f, 0.3f);
             }
         }
@@ -1643,7 +1668,7 @@ public class ArenaHUD : MonoBehaviour
             bool warn = afk != null && afk.IdleTime >= 4f;
             afkText.gameObject.SetActive(warn);
             if(warn){
-                afkText.SetText("НЕТ ДЕЙСТВИЙ · САМОУНИЧТОЖЕНИЕ ЧЕРЕЗ {0}", Mathf.CeilToInt(afk.TimeLeft));
+                afkText.SetText(Loc.T("afk.warning"), Mathf.CeilToInt(afk.TimeLeft));
                 afkText.alpha = 0.6f + 0.4f * Mathf.Sin(Time.time * 10f);
             }
         }
@@ -1757,7 +1782,7 @@ public class ArenaHUD : MonoBehaviour
             bool ready = round.PlayerCanRespawn;
             respawnButton.SetActive(ready);
             deathCountdown.gameObject.SetActive(!ready);
-            deathCountdown.SetText("Можно вернуться через {0}", Mathf.CeilToInt(round.RespawnTimeLeft(playerCar.name)));
+            deathCountdown.SetText(Loc.T("death.countdown"), Mathf.CeilToInt(round.RespawnTimeLeft(playerCar.name)));
             if(respawnHint != null) respawnHint.gameObject.SetActive(ready && !touchMode);
 
             string car = string.IsNullOrEmpty(respawnCar) ? Garage.Selected : respawnCar;
@@ -1767,7 +1792,8 @@ public class ArenaHUD : MonoBehaviour
             if(car != deathCarShown || rentSeconds != deathRentShown){
                 deathCarShown = car;
                 deathRentShown = rentSeconds;
-                deathCarText.text = "МАШИНА: " + car.ToUpper() + (rentSeconds >= 0 ? " · ЕЩЁ " + Garage.FormatTime(rentSeconds) : "");
+                string carTitle = Loc.CarName(car).ToUpper();
+                deathCarText.text = rentSeconds >= 0 ? Loc.F("death.car_rent", carTitle, Garage.FormatTime(rentSeconds)) : Loc.F("death.car", carTitle);
             }
             if(ready && (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter))) RespawnPlayer();
             if(Input.GetKeyDown(KeyCode.G)) OpenGarage();
@@ -1791,7 +1817,7 @@ public class ArenaHUD : MonoBehaviour
                 if(slot != null) slot.lastValue = -1;
             }
             trailRatio = 1f;
-            ShowToast("ВЫ СНОВА В ИГРЕ", AccentColor);
+            ShowToast(Loc.T("hud.back_in_game"), AccentColor);
             return;
         }
 
@@ -1834,15 +1860,15 @@ public class ArenaHUD : MonoBehaviour
         stripe.offsetMin = new Vector2(40f, -10f);
         stripe.offsetMax = new Vector2(-40f, -4f);
 
-        TMP_Text title = Txt("Title", card, won ? "ПОБЕДА" : playerPlace + " МЕСТО", 110, titleColor, TextAlignmentOptions.Center, numberFontAsset);
+        TMP_Text title = Txt("Title", card, won ? Loc.T("end.victory") : Loc.F("end.place", playerPlace), 110, titleColor, TextAlignmentOptions.Center, numberFontAsset);
         Place(title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -24f), new Vector2(700f, 130f));
         title.characterSpacing = 8f;
-        TMP_Text subtitle = Txt("Subtitle", card, "Раунд окончен · таблица лидеров", 22, DimTextColor, TextAlignmentOptions.Center);
+        TMP_Text subtitle = Txt("Subtitle", card, Loc.T("end.round_over"), 22, DimTextColor, TextAlignmentOptions.Center);
         Place(subtitle.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -156f), new Vector2(700f, 30f));
 
-        TMP_Text fragsHeader = Txt("Frags Header", card, "ФРАГИ", 13, DimTextColor, TextAlignmentOptions.Right);
+        TMP_Text fragsHeader = Txt("Frags Header", card, Loc.T("hud.frags"), 13, DimTextColor, TextAlignmentOptions.Right);
         Place(fragsHeader.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-150f, -206f), new Vector2(90f, 18f));
-        TMP_Text deathsHeader = Txt("Deaths Header", card, "СМЕРТИ", 13, DimTextColor, TextAlignmentOptions.Right);
+        TMP_Text deathsHeader = Txt("Deaths Header", card, Loc.T("hud.deaths"), 13, DimTextColor, TextAlignmentOptions.Right);
         Place(deathsHeader.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-50f, -206f), new Vector2(90f, 18f));
 
         float y = -230f;
@@ -1862,7 +1888,7 @@ public class ArenaHUD : MonoBehaviour
             Image icon = Img("Icon", row, s.isPlayer ? CircleSprite() : TriangleSprite(), ColorOfCar(s.name));
             Place(icon.rectTransform, new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(76f, 0f), s.isPlayer ? new Vector2(14f, 14f) : new Vector2(16f, 18f));
 
-            TMP_Text name = Txt("Name", row, s.isPlayer ? "ВЫ · " + s.name : s.name, 24, Color.white, TextAlignmentOptions.Left);
+            TMP_Text name = Txt("Name", row, s.isPlayer ? Loc.F("hud.you", Loc.CarName(s.name)) : Loc.CarName(s.name), 24, Color.white, TextAlignmentOptions.Left);
             Place(name.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(98f, 0f), new Vector2(360f, rowHeight));
             if(s.isPlayer) name.fontStyle = FontStyles.Bold;
 
@@ -1880,7 +1906,7 @@ public class ArenaHUD : MonoBehaviour
         Button btn = button.gameObject.AddComponent<Button>();
         btn.targetGraphic = buttonImage;
         btn.onClick.AddListener(() => { if(gameManager != null) gameManager.RestartScene(); });
-        TMP_Text label = Txt("Label", button, "ИГРАТЬ СНОВА", 26, new Color(0.08f, 0.08f, 0.1f), TextAlignmentOptions.Center);
+        TMP_Text label = Txt("Label", button, Loc.T("end.play_again"), 26, new Color(0.08f, 0.08f, 0.1f), TextAlignmentOptions.Center);
         Stretch(label.rectTransform);
         label.fontStyle = FontStyles.Bold;
         label.characterSpacing = 4f;
@@ -1956,7 +1982,7 @@ public class ArenaHUD : MonoBehaviour
             // Готова - "1"; включена - "ВКЛ"; на перезарядке - секунды до готовности.
             bool ready = playerAbility != null && !playerAbility.IsActive && playerAbility.CooldownLeft <= 0f;
             UpdateSlot(abilitySlot, playerAbility, ready ? 1 : 0);
-            if(playerAbility != null && playerAbility.IsActive) abilitySlot.count.text = "ВКЛ";
+            if(playerAbility != null && playerAbility.IsActive) abilitySlot.count.text = Loc.T("hud.ability_on");
             else if(playerAbility != null && !ready) abilitySlot.count.SetText("{0}", Mathf.CeilToInt(playerAbility.CooldownLeft));
         }
     }
@@ -2059,8 +2085,8 @@ public class ArenaHUD : MonoBehaviour
             if(dead && !e.wasDead){
                 e.wasDead = true;
                 string carName = e.carName;
-                if(playerFrags > lastPlayerFrags) ShowToast("ВЫ УНИЧТОЖИЛИ " + carName.ToUpper(), AccentColor);
-                else ShowToast(carName.ToUpper() + " УНИЧТОЖЕН", e.color);
+                if(playerFrags > lastPlayerFrags) ShowToast(Loc.F("toast.you_destroyed", Loc.CarName(carName).ToUpper()), AccentColor);
+                else ShowToast(Loc.F("toast.destroyed", Loc.CarName(carName).ToUpper()), e.color);
             }
 
             if(e.car != null){
@@ -2132,12 +2158,12 @@ public class ArenaHUD : MonoBehaviour
         int frags = playerCar != null ? FragBoard.GetFrags(playerCar.name) : 0;
 
         if(winScreen.activeSelf){
-            winSubtitle.SetText("Арена зачищена. Ваших фрагов: {0}", frags);
+            winSubtitle.SetText(Loc.T("end.win_subtitle"), frags);
             FadeIn(winScreen);
             FitToScreen(winScreen);
         }
         if(loseScreen.activeSelf){
-            loseSubtitle.SetText("Ваша машина уничтожена. Осталось соперников: {0}", alive);
+            loseSubtitle.SetText(Loc.T("end.lose_subtitle"), alive);
             FadeIn(loseScreen);
             FitToScreen(loseScreen);
         }
@@ -2169,11 +2195,11 @@ public class ArenaHUD : MonoBehaviour
 
         string text;
         switch(pickup.type){
-            case ArenaPickup.PickupType.Health: text = "+" + Mathf.RoundToInt(pickup.amount * 100f) + "% ПРОЧНОСТИ"; break;
-            case ArenaPickup.PickupType.Nitro: text = "+" + pickup.amount + " НИТРО"; break;
-            case ArenaPickup.PickupType.MachineGun: text = "+" + pickup.amount + " ПАТРОНОВ"; break;
-            case ArenaPickup.PickupType.Mines: text = "+" + pickup.amount + " МИНЫ"; break;
-            default: text = "+" + pickup.amount + " ПРЫЖОК"; break;
+            case ArenaPickup.PickupType.Health: text = Loc.F("pickup.health", Mathf.RoundToInt(pickup.amount * 100f)); break;
+            case ArenaPickup.PickupType.Nitro: text = Loc.F("pickup.nitro", pickup.amount); break;
+            case ArenaPickup.PickupType.MachineGun: text = Loc.F("pickup.ammo", pickup.amount); break;
+            case ArenaPickup.PickupType.Mines: text = Loc.F("pickup.mines", pickup.amount); break;
+            default: text = Loc.F("pickup.jump", pickup.amount); break;
         }
         ShowToast(text, ArenaPickup.ColorOf(pickup.type));
     }
@@ -2230,8 +2256,8 @@ public class ArenaHUD : MonoBehaviour
             case KeyCode.LeftControl: case KeyCode.RightControl: return "CTRL";
             case KeyCode.LeftShift: case KeyCode.RightShift: return "SHIFT";
             case KeyCode.Space: return "SPACE";
-            case KeyCode.Mouse0: return "ЛКМ";
-            case KeyCode.Mouse1: return "ПКМ";
+            case KeyCode.Mouse0: return Loc.T("key.lmb");
+            case KeyCode.Mouse1: return Loc.T("key.rmb");
             default: return key.ToString().ToUpper();
         }
     }

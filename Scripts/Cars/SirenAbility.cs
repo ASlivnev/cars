@@ -7,9 +7,9 @@ public class SirenAbility : CarAbility
     public float radius = 30f;
     public float panicTime = 3f;
 
-    public override string Title => "СИРЕНА";
+    public override string Title => Loc.T("ability.siren.title");
     public override Color Color => new Color(1f, 0.25f, 0.3f);
-    public override string Description => "СИРЕНА — ВРАГИ В ПАНИКЕ РАЗЪЕЗЖАЮТСЯ; ВАМПИРИЗМ: ПОЛОВИНА УРОНА ЛЕЧИТ";
+    public override string Description => Loc.T("ability.siren.description");
 
     static AudioClip sirenClip;
     Light flasher;

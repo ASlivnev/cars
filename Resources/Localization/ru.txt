@@ -1,0 +1,138 @@
+@name = Русский
+# Русский перевод. Ключи - как в en.txt; чего здесь нет, берётся из английского.
+
+# --- Выбор машины / гараж
+select.title = ВЫБЕРИТЕ МАШИНУ
+garage.title = ГАРАЖ
+select.locked = ЗАКРЫТА
+select.go = В БОЙ
+select.choose = ВЫБРАТЬ
+select.back = НАЗАД
+select.watch_ad = СМОТРЕТЬ РЕКЛАМУ И ОТКРЫТЬ
+select.hint_touch = ‹ ›  ВЫБОР     ВЕДИТЕ ПАЛЬЦЕМ ПО МАШИНЕ  ПОВЕРНУТЬ
+select.hint_keys = ← →  ВЫБОР     ENTER  В БОЙ     МЫШЬ  ПОВЕРНУТЬ     M  ЗВУК
+garage.hint_keys = ← →  ВЫБОР     ENTER  ВЫБРАТЬ     ESC  НАЗАД     МЫШЬ  ПОВЕРНУТЬ     M  ЗВУК
+stat.durability = ПРОЧНОСТЬ
+stat.speed = СКОРОСТЬ
+stat.mass = МАССА
+
+status.free = ДОСТУПНА ВСЕГДА
+status.available = ТРОФЕЙ · ДОСТУПНА ЕЩЁ {0} ИГРЫ
+status.cooldown = ВРЕМЯ ВЫШЛО · ОТКРОЕТСЯ ЧЕРЕЗ {0}
+status.locked = ЗАКРЫТА · УНИЧТОЖЬТЕ ЭТУ МАШИНУ В БОЮ — ОНА ПОПАДЁТ В ГАРАЖ
+ad.note = НЕОБЯЗАТЕЛЬНО · ОТКРОЕТ МАШИНУ НА 10 МИНУТ
+ad.unavailable = РЕКЛАМА НЕДОСТУПНА
+ad.failed = РЕКЛАМА СЕЙЧАС НЕДОСТУПНА — ПОПРОБУЙТЕ ПОЗЖЕ
+ad.unlocked = {0} ОТКРЫТА НА 10 МИНУТ
+
+# --- Особенности машин
+special.kamikaze = ОСОБАЯ МАШИНА: ТАРАН-ПОДРЫВ — 50% ПРОЧНОСТИ ЦЕЛИ, САМ ГИБНЕТ
+special.spiked = ОСОБАЯ МАШИНА: КОЛЮЧАЯ КОРМА — КТО ТАРАНИТ СЗАДИ, САМ ПОЛУЧАЕТ УРОН
+special.jumps = СУПЕРСПОСОБНОСТЬ: БЕСКОНЕЧНЫЕ ПРЫЖКИ
+special.frigate = ФРЕГАТ: БОРТОВЫЕ ПУЛЕМЁТЫ — ОГОНЬ ВЛЕВО [{0}] И ВПРАВО [{1}], ПАТРОНЫ БЕСКОНЕЧНЫ · ДРУГОГО ОРУЖИЯ И БОНУСОВ НЕТ
+special.scout = РАЗВЕДЧИК: БОНУСЫ ВИДНЫ НА РАДАРЕ, РАДАР ДАЛЬШЕ В {0} РАЗА
+special.armored = БРОНЕВИК: БЕСКОНЕЧНЫЙ ПУЛЕМЁТ · НИТРО, МИН, ПРЫЖКА И БОНУСОВ НЕТ
+special.jammer = ГЛУШИЛКА: В РАДИУСЕ {0} М ВРАГИ БЕЗ ОРУЖИЯ И СПОСОБНОСТЕЙ, МАГНИТ И СИРЕНА ТУДА НЕ ДОСТАЮТ
+special.toxic = ЯДОВИТОЕ ОБЛАКО: КТО РЯДОМ, ЗАРАЖАЕТСЯ — 3 С ПО −1 ПРОЧНОСТИ
+special.hearse = КАТАФАЛК: ВМЕСТО МИН — ГРОБЫ, {0} УРОНА
+special.lada = ОСОБЕННОСТЬ: +{0} ПАТРОНОВ К ПУЛЕМЁТУ
+special.ability = СПОСОБНОСТЬ [{0}]: {1}
+special.no_mines = " · БЕЗ МИН"
+key.special_touch = СПЕЦ
+
+# --- Способности
+ability.ice.title = ЛЁД
+ability.ice.description = ЛЕДЯНАЯ ДОРОЖКА — ПРЕСЛЕДОВАТЕЛИ УЛЕТАЮТ В ЗАНОС
+ability.magnet.title = МАГНИТ
+ability.magnet.description = ЭЛЕКТРОМАГНИТ — ПРИТЯГИВАЕТ ВРАГОВ ПОД ТАРАН
+ability.siren.title = СИРЕНА
+ability.siren.description = СИРЕНА — ВРАГИ В ПАНИКЕ РАЗЪЕЗЖАЮТСЯ; ВАМПИРИЗМ: ПОЛОВИНА УРОНА ЛЕЧИТ
+
+# --- Интерфейс боя
+hud.controls_hint = СТРЕЛКИ — ЕЗДА    ПРОБЕЛ — РУЧНИК
+hud.kmh = КМ/Ч
+hud.radar = РАДАР
+hud.radar_scout = РАДАР РАЗВЕДЧИКА
+hud.scoreboard = ТАБЛИЦА
+hud.frags = ФРАГИ
+hud.deaths = СМЕРТИ
+hud.you = ВЫ · {0}
+hud.round = РАУНД
+hud.jammed = ПОМЕХИ · ОРУЖИЕ ЗАГЛУШЕНО
+hud.ability_on = ВКЛ
+hud.in_battle = ВЫ В БОЮ · {0}
+hud.back_in_game = ВЫ СНОВА В ИГРЕ
+slot.left = ВЛЕВО
+slot.right = ВПРАВО
+slot.nitro = НИТРО
+slot.gun = ПУЛЕМЁТ
+slot.mines = МИНЫ
+slot.coffins = ГРОБЫ
+slot.jump = ПРЫЖОК
+touch.gas = ГАЗ
+touch.brake = ТОРМОЗ
+touch.handbrake = РУЧНИК
+touch.fire = ОГОНЬ
+key.lmb = ЛКМ
+key.rmb = ПКМ
+
+# --- Бонусы
+pickup.health = +{0}% ПРОЧНОСТИ
+pickup.nitro = +{0} НИТРО
+pickup.ammo = +{0} ПАТРОНОВ
+pickup.mines = +{0} МИНЫ
+pickup.jump = +{0} ПРЫЖОК
+pickup.label.health = HP
+pickup.label.nitro = НИТРО
+pickup.label.ammo = ПАТРОНЫ
+pickup.label.mines = МИНЫ
+pickup.label.jump = ПРЫЖОК
+
+# --- Фраги, трофеи, время машины, бездействие
+toast.you_destroyed = ВЫ УНИЧТОЖИЛИ {0}
+toast.destroyed = {0} УНИЧТОЖЕН
+trophy.title = ТРОФЕЙ!
+trophy.added = {0} ДОБАВЛЕНА В ГАРАЖ
+trophy.hint = ОНА ОТКРЫТА НА 10 МИНУТ · ВЫБРАТЬ МОЖНО В ГАРАЖЕ ПОСЛЕ ГИБЕЛИ
+rent.left = ВРЕМЯ МАШИНЫ {0}:{1:00}
+rent.expired = ВРЕМЯ МАШИНЫ ВЫШЛО · ПОСЛЕ ГИБЕЛИ ВЫБЕРИТЕ ДРУГУЮ В ГАРАЖЕ
+afk.warning = НЕТ ДЕЙСТВИЙ · САМОУНИЧТОЖЕНИЕ ЧЕРЕЗ {0}
+
+# --- Экран гибели
+death.title = ВЫ УНИЧТОЖЕНЫ
+death.countdown = Можно вернуться через {0}
+death.fight = В БОЙ!
+death.garage = ГАРАЖ
+death.hint = ENTER — В БОЙ     G — ГАРАЖ
+death.car = МАШИНА: {0}
+death.car_rent = МАШИНА: {0} · ЕЩЁ {1}
+
+# --- Конец раунда
+end.victory = ПОБЕДА
+end.defeat = ПОРАЖЕНИЕ
+end.place = {0} МЕСТО
+end.round_over = Раунд окончен · таблица лидеров
+end.play_again = ИГРАТЬ СНОВА
+end.win_subtitle = Арена зачищена. Ваших фрагов: {0}
+end.lose_subtitle = Ваша машина уничтожена. Осталось соперников: {0}
+
+# --- Названия машин
+car.Bronevik = Броневик
+car.Bukhanka = Буханка
+car.CadillacCar = Катафалк
+car.F1Car = Болид F1
+car.Frigate = Фрегат
+car.Frosty = Морозко
+car.Interceptor = Перехватчик
+car.Jammer = Глушилка
+car.Kamikaze = Камикадзе
+car.LadaCar = Жигули
+car.LowRider = Лоурайдер
+car.Magnetron = Магнетрон
+car.Rampage = Дикобраз
+car.SmallCar = Разведчик
+car.SportCar = Масл-кар
+car.Stinker = Вонючка
+car.TruckCar = Грузовик
+car.Vampulance = Вампирская скорая
+car.Zaporozhets = Запорожец

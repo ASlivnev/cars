@@ -9,9 +9,9 @@ public class MagnetAbility : CarAbility
     [Tooltip("Ускорение притяжения (м/с²) на краю радиуса")]
     public float pull = 22f;
 
-    public override string Title => "МАГНИТ";
+    public override string Title => Loc.T("ability.magnet.title");
     public override Color Color => new Color(0.35f, 0.7f, 1f);
-    public override string Description => "ЭЛЕКТРОМАГНИТ — ПРИТЯГИВАЕТ ВРАГОВ ПОД ТАРАН";
+    public override string Description => Loc.T("ability.magnet.description");
 
     Light glow;
 

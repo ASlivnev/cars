@@ -150,11 +150,11 @@ public class ArenaPickup : MonoBehaviour
     public static string LabelOf(PickupType type)
     {
         switch(type){
-            case PickupType.Health: return "HP";
-            case PickupType.Nitro: return "НИТРО";
-            case PickupType.MachineGun: return "ПАТРОНЫ";
-            case PickupType.Mines: return "МИНЫ";
-            default: return "ПРЫЖОК";
+            case PickupType.Health: return Loc.T("pickup.label.health");
+            case PickupType.Nitro: return Loc.T("pickup.label.nitro");
+            case PickupType.MachineGun: return Loc.T("pickup.label.ammo");
+            case PickupType.Mines: return Loc.T("pickup.label.mines");
+            default: return Loc.T("pickup.label.jump");
         }
     }
 }

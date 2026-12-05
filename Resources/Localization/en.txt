@@ -1,0 +1,140 @@
+@name = English
+# Main game language. Every key the game uses must be here: other languages fall back to it.
+# Format: key = text. {0}, {1} - values inserted by the game. \n - line break.
+# To add a language, copy this file as <code>.txt (de.txt, es.txt...) and translate the texts.
+
+# --- Car selection / garage
+select.title = CHOOSE YOUR CAR
+garage.title = GARAGE
+select.locked = LOCKED
+select.go = FIGHT
+select.choose = SELECT
+select.back = BACK
+select.watch_ad = WATCH AD TO UNLOCK
+select.hint_touch = ‹ ›  BROWSE     DRAG THE CAR  ROTATE
+select.hint_keys = ← →  BROWSE     ENTER  FIGHT     MOUSE  ROTATE     M  SOUND
+garage.hint_keys = ← →  BROWSE     ENTER  SELECT     ESC  BACK     MOUSE  ROTATE     M  SOUND
+stat.durability = DURABILITY
+stat.speed = SPEED
+stat.mass = MASS
+
+status.free = ALWAYS AVAILABLE
+status.available = TROPHY · {0} OF PLAY LEFT
+status.cooldown = TIME'S UP · UNLOCKS IN {0}
+status.locked = LOCKED · DESTROY THIS CAR IN BATTLE TO ADD IT TO YOUR GARAGE
+ad.note = OPTIONAL · UNLOCKS THE CAR FOR 10 MINUTES
+ad.unavailable = AD UNAVAILABLE
+ad.failed = AD UNAVAILABLE RIGHT NOW — TRY AGAIN LATER
+ad.unlocked = {0} UNLOCKED FOR 10 MINUTES
+
+# --- Car features (selection screen)
+special.kamikaze = SPECIAL CAR: RAM AND DETONATE — 50% OF THE TARGET'S DURABILITY, DESTROYS ITSELF
+special.spiked = SPECIAL CAR: SPIKED REAR — WHOEVER RAMS IT FROM BEHIND GETS HURT
+special.jumps = SUPERPOWER: UNLIMITED JUMPS
+special.frigate = FRIGATE: BROADSIDE MACHINE GUNS — FIRE LEFT [{0}] AND RIGHT [{1}], UNLIMITED AMMO · NO OTHER WEAPONS OR PICKUPS
+special.scout = SCOUT: PICKUPS SHOWN ON THE RADAR, RADAR RANGE ×{0}
+special.armored = ARMORED CAR: UNLIMITED MACHINE GUN · NO NITRO, MINES, JUMP OR PICKUPS
+special.jammer = JAMMER: ENEMIES WITHIN {0} M LOSE WEAPONS AND ABILITIES, MAGNET AND SIREN CAN'T REACH IT
+special.toxic = TOXIC CLOUD: NEARBY CARS GET INFECTED — −1 DURABILITY PER SECOND FOR 3 S
+special.hearse = HEARSE: DROPS COFFINS INSTEAD OF MINES, {0} DAMAGE
+special.lada = FEATURE: +{0} MACHINE GUN AMMO
+special.ability = ABILITY [{0}]: {1}
+special.no_mines = " · NO MINES"
+key.special_touch = SPECIAL
+
+# --- Abilities
+ability.ice.title = ICE
+ability.ice.description = ICE TRAIL — PURSUERS SPIN OUT
+ability.magnet.title = MAGNET
+ability.magnet.description = ELECTROMAGNET — PULLS ENEMIES IN FOR A RAM
+ability.siren.title = SIREN
+ability.siren.description = SIREN — ENEMIES PANIC AND SCATTER; LIFESTEAL: HALF THE DAMAGE YOU DEAL HEALS YOU
+
+# --- HUD
+hud.controls_hint = ARROWS — DRIVE    SPACE — HANDBRAKE
+hud.kmh = KM/H
+hud.radar = RADAR
+hud.radar_scout = SCOUT RADAR
+hud.scoreboard = LEADERBOARD
+hud.frags = KILLS
+hud.deaths = DEATHS
+hud.you = YOU · {0}
+hud.round = ROUND
+hud.jammed = JAMMED · WEAPONS DISABLED
+hud.ability_on = ON
+hud.in_battle = IN BATTLE · {0}
+hud.back_in_game = YOU'RE BACK
+slot.left = LEFT
+slot.right = RIGHT
+slot.nitro = NITRO
+slot.gun = GUN
+slot.mines = MINES
+slot.coffins = COFFINS
+slot.jump = JUMP
+touch.gas = GAS
+touch.brake = BRAKE
+touch.handbrake = HANDBRAKE
+touch.fire = FIRE
+key.lmb = LMB
+key.rmb = RMB
+
+# --- Pickups
+pickup.health = +{0}% DURABILITY
+pickup.nitro = +{0} NITRO
+pickup.ammo = +{0} AMMO
+pickup.mines = +{0} MINES
+pickup.jump = +{0} JUMP
+pickup.label.health = HP
+pickup.label.nitro = NITRO
+pickup.label.ammo = AMMO
+pickup.label.mines = MINES
+pickup.label.jump = JUMP
+
+# --- Kills, trophies, car time, inactivity
+toast.you_destroyed = YOU DESTROYED {0}
+toast.destroyed = {0} DESTROYED
+trophy.title = TROPHY!
+trophy.added = {0} ADDED TO YOUR GARAGE
+trophy.hint = UNLOCKED FOR 10 MINUTES · PICK IT IN THE GARAGE AFTER YOU DIE
+rent.left = CAR TIME {0}:{1:00}
+rent.expired = CAR TIME IS UP · PICK ANOTHER CAR IN THE GARAGE AFTER YOU DIE
+afk.warning = NO INPUT · SELF-DESTRUCT IN {0}
+
+# --- Death screen
+death.title = YOU WERE DESTROYED
+death.countdown = Back in {0}
+death.fight = FIGHT!
+death.garage = GARAGE
+death.hint = ENTER — FIGHT     G — GARAGE
+death.car = CAR: {0}
+death.car_rent = CAR: {0} · {1} LEFT
+
+# --- End of round
+end.victory = VICTORY
+end.defeat = DEFEAT
+end.place = PLACE #{0}
+end.round_over = Round over · leaderboard
+end.play_again = PLAY AGAIN
+end.win_subtitle = Arena cleared. Your kills: {0}
+end.lose_subtitle = Your car was destroyed. Opponents left: {0}
+
+# --- Car names
+car.Bronevik = Armored Car
+car.Bukhanka = Bukhanka
+car.CadillacCar = Hearse
+car.F1Car = F1
+car.Frigate = Frigate
+car.Frosty = Frosty
+car.Interceptor = Interceptor
+car.Jammer = Jammer
+car.Kamikaze = Kamikaze
+car.LadaCar = Lada
+car.LowRider = Lowrider
+car.Magnetron = Magnetron
+car.Rampage = Porcupine
+car.SmallCar = Scout
+car.SportCar = Muscle Car
+car.Stinker = Stinker
+car.TruckCar = Truck
+car.Vampulance = Vampulance
+car.Zaporozhets = Zaporozhets

@@ -10,9 +10,9 @@ public class IceTrailAbility : CarAbility
     public float patchLifetime = 8f;
     public Vector3 patchSize = new Vector3(3.2f, 0.6f, 2.6f);
 
-    public override string Title => "ЛЁД";
+    public override string Title => Loc.T("ability.ice.title");
     public override Color Color => new Color(0.6f, 0.95f, 1f);
-    public override string Description => "ЛЕДЯНАЯ ДОРОЖКА — ПРЕСЛЕДОВАТЕЛИ УЛЕТАЮТ В ЗАНОС";
+    public override string Description => Loc.T("ability.ice.description");
 
     static Material iceMaterial;
     float dropTimer;
