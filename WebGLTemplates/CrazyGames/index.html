@@ -48,6 +48,11 @@
     #endif
     <script src="Build/{{{ LOADER_FILENAME }}}"></script>
     <script>
+            // Экраны телефонов - с плотностью пикселей 3 и выше: рисовать игру в полном разрешении
+            // такого экрана телефону не под силу. Ограничиваем: телефон - 1.5, компьютер - 2.
+            var isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
+              || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+            var pixelRatio = Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2);
             createUnityInstance(document.querySelector("#unity-canvas"), {
               arguments: [],
       #if PROGRESSIVE_ASSET_LOADING
@@ -68,7 +73,7 @@
               productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
               productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
               // matchWebGLToCanvasSize: false, // Uncomment this to separately control WebGL canvas render size and DOM element size.
-              // devicePixelRatio: 1, // Uncomment this to override low DPI rendering on high DPI displays.
+              devicePixelRatio: pixelRatio,
             }).then((unityInstance) => {
       #if SHOW_DIAGNOSTICS
               document.getElementById("diagnostics-icon").onclick = () => {

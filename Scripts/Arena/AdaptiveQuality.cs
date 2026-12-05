@@ -1,0 +1,122 @@
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+
+// Качество картинки под устройство. ArenaHUD добавляет компонент сам.
+// На телефоне сразу облегчённый режим: 3D рисуется в меньшем разрешении (интерфейс - в полном),
+// тени ближе, дальние кварталы прячутся в пыльной дымке и не рисуются. Дальше по ходу боя: если
+// кадров стабильно мало (на любом устройстве) - ступенька вниз: разрешение ниже, потом тени
+// короче, потом без теней. Обратно не повышаем, чтобы картинка не прыгала туда-сюда. Ступень
+// помнится до перезапуска игры (смена языка и "играть снова" перезагружают сцену).
+public class AdaptiveQuality : MonoBehaviour
+{
+    const int MaxLevel = 3;
+    const float MeasureSeconds = 4f;
+
+    // Ступень на всю игру: 0 - как настроено в проекте.
+    static int level;
+    static bool mobilePreset;
+    static bool originalsSaved;
+    static float originalScale, originalShadowDistance;
+
+    UniversalRenderPipelineAsset asset;
+    Light sun;
+    LightShadows sunShadows;
+    float measuredTime, settleTime;
+    int measuredFrames;
+
+    void Start()
+    {
+        asset = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+        if(asset != null && !originalsSaved){
+            originalsSaved = true;
+            originalScale = asset.renderScale;
+            originalShadowDistance = asset.shadowDistance;
+        }
+        sun = RenderSettings.sun;
+        if(sun == null){
+            foreach(Light light in FindObjectsByType<Light>(FindObjectsSortMode.None)){
+                if(light.type == LightType.Directional){ sun = light; break; }
+            }
+        }
+        if(sun != null) sunShadows = sun.shadows;
+
+        // Тип устройства на CrazyGames известен после инициализации SDK.
+        CrazyGamesBridge.WhenReady(() => {
+            if(this == null) return;
+            mobilePreset = CrazyGamesBridge.IsMobileDevice || Application.isMobilePlatform;
+            Apply();
+        });
+    }
+
+    void OnDestroy()
+    {
+        // Ассет рендера общий для всего проекта - в редакторе изменения иначе остались бы в файле.
+        if(asset != null && originalsSaved){
+            asset.renderScale = originalScale;
+            asset.shadowDistance = originalShadowDistance;
+        }
+    }
+
+    void Apply()
+    {
+        if(asset != null){
+            float scale = originalScale;
+            float shadows = originalShadowDistance;
+            if(mobilePreset){
+                scale = Mathf.Min(scale, 0.7f);
+                shadows = Mathf.Min(shadows, 30f);
+            }
+            if(level >= 1) scale *= 0.8f;
+            if(level >= 2){
+                scale *= 0.85f;
+                shadows = Mathf.Min(shadows, 18f);
+            }
+            asset.renderScale = Mathf.Max(0.45f, scale);
+            asset.shadowDistance = shadows;
+        }
+        if(sun != null) sun.shadows = level >= MaxLevel ? LightShadows.None : sunShadows;
+
+        // Телефон: дымка гуще, дальше неё камера не рисует - меньше домов в кадре.
+        if(mobilePreset){
+            Camera cam = Camera.main;
+            if(cam != null) cam.farClipPlane = Mathf.Min(cam.farClipPlane, 300f);
+            if(RenderSettings.fog && RenderSettings.fogMode == FogMode.Linear){
+                RenderSettings.fogEndDistance = Mathf.Min(RenderSettings.fogEndDistance, 290f);
+                RenderSettings.fogStartDistance = Mathf.Min(RenderSettings.fogStartDistance, 80f);
+            }
+        }
+        settleTime = 2f;
+        measuredTime = 0f;
+        measuredFrames = 0;
+    }
+
+    void Update()
+    {
+        if(level >= MaxLevel || !CrazyGamesBridge.Ready) return;
+        // Меряем только сам бой: на экране выбора, в паузе, после раунда и в фоне - нет.
+        ArenaRound round = ArenaRound.Instance;
+        bool fighting = Time.timeScale > 0f && Application.isFocused && (round == null || (!round.AwaitingPlayerSelection && !round.IsOver));
+        if(!fighting){
+            measuredTime = 0f;
+            measuredFrames = 0;
+            return;
+        }
+        float dt = Time.unscaledDeltaTime;
+        if(settleTime > 0f){ settleTime -= dt; return; }
+        if(dt > 0.5f) return;   // разовый рывок (загрузка, реклама) - не показатель
+
+        measuredTime += dt;
+        measuredFrames++;
+        if(measuredTime < MeasureSeconds) return;
+
+        float fps = measuredFrames / measuredTime;
+        measuredTime = 0f;
+        measuredFrames = 0;
+        if(fps < (mobilePreset ? 40f : 32f)){
+            level++;
+            Debug.Log("AdaptiveQuality: " + fps.ToString("0") + " FPS - ступень " + level);
+            Apply();
+        }
+    }
+}

@@ -62,6 +62,8 @@ public class ArenaHUD : MonoBehaviour
         public Color color;
         public int lastValue = -1;
         public float pulse;
+        public float baseScale = 1f;            // на телефоне кнопки оружия разного размера
+        public System.Func<bool> pressed;       // палец на кнопке - слот чуть утапливается
     }
 
     class Toast
@@ -167,6 +169,7 @@ public class ArenaHUD : MonoBehaviour
         EnsureEventSystem();
         BuildMuteButton();
         if(GetComponent<ArenaMusic>() == null) gameObject.AddComponent<ArenaMusic>();
+        if(GetComponent<AdaptiveQuality>() == null) gameObject.AddComponent<AdaptiveQuality>();
 
         // GameManager сам выключит эти экраны в своём Start() и включит в конце матча.
         gameManager = FindAnyObjectByType<GameManager>();
@@ -876,8 +879,9 @@ public class ArenaHUD : MonoBehaviour
 
     // ------------------------------------------------------------------ мобильное управление
     // На телефоне/планшете (или с forceTouchControls в редакторе): слева - руль, справа - газ,
-    // тормоз/задний ход, ручник и огонь; слоты оружия внизу становятся кнопками. Прочность
-    // переезжает наверх под таймер, спидометр - под радар, подсказки клавиш скрываются.
+    // тормоз/задний ход и ручник, над ними - кнопки оружия под большой палец: слоты оружия
+    // переезжают из нижней панели к правому краю (со своими счётчиками), пулемёт - большая кнопка
+    // огня. Прочность переезжает наверх под таймер, спидометр - под радар, подсказки клавиш скрываются.
 
     // Экранные кнопки - только на телефоне и планшете. На CrazyGames тип устройства берём у площадки
     // (CrazyGamesBridge.IsMobileDevice), а не по наличию сенсорного экрана: у многих ноутбуков он
@@ -993,8 +997,8 @@ public class ArenaHUD : MonoBehaviour
             Put(toastRoot, top, new Vector2(0f, -236f));
             Put(trophy, center, new Vector2(0f, 330f), 0.9f);
             Put(afkText, center, new Vector2(0f, 260f));
-            Put(weaponsBar, bottom, new Vector2(0f, touchMode ? 445f : 20f), 0.8f);
-            Put(jammedText, bottom, new Vector2(0f, touchMode ? 540f : 115f));
+            if(!touchMode) Put(weaponsBar, bottom, new Vector2(0f, 20f), 0.8f);
+            Put(jammedText, bottom, new Vector2(0f, touchMode ? 600f : 115f));
         }else{
             Put(scoreboard, topLeft, new Vector2(30f, -30f), touchMode ? 0.8f : 1f);
             Put(timer, top, new Vector2(0f, -24f));
@@ -1013,8 +1017,8 @@ public class ArenaHUD : MonoBehaviour
             }
             Put(trophy, center, new Vector2(0f, 190f));
             Put(afkText, center, new Vector2(0f, 200f));
-            Put(weaponsBar, bottom, new Vector2(0f, 30f));
-            Put(jammedText, bottom, new Vector2(0f, 144f));
+            if(!touchMode) Put(weaponsBar, bottom, new Vector2(0f, 30f));
+            Put(jammedText, bottom, new Vector2(0f, touchMode ? 640f : 144f));
         }
 
         // Экран гибели: в узком экране - помельче, чтобы кнопки и надписи влезли по ширине.
@@ -1029,8 +1033,39 @@ public class ArenaHUD : MonoBehaviour
             Put(touchRoot.Find("Gas") as RectTransform, right, portrait ? new Vector2(-24f, 24f) : new Vector2(-40f, 40f), s);
             Put(touchRoot.Find("Brake") as RectTransform, right, portrait ? new Vector2(-238f, 24f) : new Vector2(-280f, 40f), s);
             Put(touchRoot.Find("Handbrake") as RectTransform, right, portrait ? new Vector2(-238f, 200f) : new Vector2(-280f, 240f), s);
-            Put(touchRoot.Find("Fire") as RectTransform, right, portrait ? new Vector2(-24f, 290f) : new Vector2(-40f, 330f), s);
+            LayoutTouchWeapons(portrait);
         }
+    }
+
+    // Кнопки оружия на телефоне - гроздью над педалями: огонь (пулемёт) - крупно над газом, нитро -
+    // над ручником, прыжок и мины - выше, способность - слева от нитро. Панель оружия растянута на
+    // весь экран, слоты прижаты к правому нижнему углу.
+    void LayoutTouchWeapons(bool portrait)
+    {
+        if(weaponsBar == null) return;
+        weaponsBar.anchorMin = Vector2.zero;
+        weaponsBar.anchorMax = Vector2.one;
+        weaponsBar.offsetMin = weaponsBar.offsetMax = Vector2.zero;
+        weaponsBar.localScale = Vector3.one;
+        if(rightBroadsideSlot != null){
+            // Фрегат: правый борт - на месте огня, левый - левее.
+            PutSlot(rightBroadsideSlot, portrait ? new Vector2(-24f, 290f) : new Vector2(-40f, 330f), portrait ? 1.25f : 1.4f);
+            PutSlot(gunsSlot, portrait ? new Vector2(-238f, 300f) : new Vector2(-280f, 350f), portrait ? 1.1f : 1.2f);
+            return;
+        }
+        float small = portrait ? 0.95f : 1f;
+        PutSlot(gunsSlot, portrait ? new Vector2(-24f, 290f) : new Vector2(-40f, 330f), portrait ? 1.25f : 1.4f);
+        PutSlot(nitroSlot, portrait ? new Vector2(-238f, 300f) : new Vector2(-280f, 350f), small);
+        PutSlot(jumpSlot, portrait ? new Vector2(-24f, 440f) : new Vector2(-40f, 500f), small);
+        PutSlot(minesSlot, portrait ? new Vector2(-190f, 440f) : new Vector2(-210f, 500f), small);
+        PutSlot(abilitySlot, portrait ? new Vector2(-356f, 440f) : new Vector2(-450f, 350f), small);
+    }
+
+    void PutSlot(WeaponSlot slot, Vector2 position, float scale)
+    {
+        if(slot == null) return;
+        slot.baseScale = scale;
+        Put(slot.root, new Vector2(1f, 0f), position, scale);
     }
 
     void BuildTouchControls()
@@ -1048,13 +1083,12 @@ public class ArenaHUD : MonoBehaviour
         HoldButton(root, "Gas", new Vector2(1f, 0f), new Vector2(-40f, 40f), new Vector2(220f, 270f), 0f, Loc.T("touch.gas"), v => TouchControls.Gas = v);
         HoldButton(root, "Brake", new Vector2(1f, 0f), new Vector2(-280f, 40f), new Vector2(180f, 180f), 180f, Loc.T("touch.brake"), v => TouchControls.Reverse = v);
         HoldButton(root, "Handbrake", new Vector2(1f, 0f), new Vector2(-280f, 240f), new Vector2(180f, 90f), float.NaN, Loc.T("touch.handbrake"), v => TouchControls.Handbrake = v);
-        // У фрегата вместо кнопки "ОГОНЬ" - слоты бортов (ниже).
-        if(rightBroadsideSlot == null){
-            HoldButton(root, "Fire", new Vector2(1f, 0f), new Vector2(-40f, 330f), new Vector2(220f, 150f), float.NaN, Loc.T("touch.fire"), v => TouchControls.Fire = v,
-                ArenaPickup.ColorOf(ArenaPickup.PickupType.MachineGun));
-        }
 
-        // Слоты оружия - кнопки.
+        // Слоты оружия - кнопки (раскладка - LayoutTouchWeapons). Пулемёт - кнопка "ОГОНЬ".
+        if(rightBroadsideSlot == null && gunsSlot != null){
+            var gunTitle = gunsSlot.root.Find("Title")?.GetComponent<TMP_Text>();
+            if(gunTitle != null) gunTitle.text = Loc.T("touch.fire");
+        }
         MakeTap(nitroSlot, () => TouchControls.Press(TouchControls.Tap.Nitro));
         MakeTap(minesSlot, () => TouchControls.Press(TouchControls.Tap.Mines));
         MakeTap(jumpSlot, () => TouchControls.Press(TouchControls.Tap.Jump));
@@ -1070,15 +1104,28 @@ public class ArenaHUD : MonoBehaviour
     static void MakeHold(WeaponSlot slot, System.Action<bool> onChanged)
     {
         if(slot == null) return;
-        slot.root.GetComponent<Image>().raycastTarget = true;
-        slot.root.gameObject.AddComponent<TouchHoldButton>().onChanged = onChanged;
+        PrepareTouchSlot(slot);
+        var button = slot.root.gameObject.AddComponent<TouchHoldButton>();
+        button.onChanged = onChanged;
+        button.keepScale = true;
+        slot.pressed = () => button.Held;
     }
 
     static void MakeTap(WeaponSlot slot, System.Action action)
     {
         if(slot == null) return;
+        PrepareTouchSlot(slot);
+        var button = slot.root.gameObject.AddComponent<TouchTapButton>();
+        button.onTap = action;
+        slot.pressed = () => button.Down;
+    }
+
+    // Слот как кнопка: ловит касания, значок клавиши клавиатуры не нужен.
+    static void PrepareTouchSlot(WeaponSlot slot)
+    {
         slot.root.GetComponent<Image>().raycastTarget = true;
-        slot.root.gameObject.AddComponent<TouchTapButton>().onTap = action;
+        Transform key = slot.root.Find("Key");
+        if(key != null) key.gameObject.SetActive(false);
     }
 
     // arrowAngle: угол стрелки (0 - вверх), NaN - без стрелки; label - подпись.
@@ -2000,7 +2047,8 @@ public class ArenaHUD : MonoBehaviour
         slot.group.alpha = available && value > 0 ? 1f : 0.4f;
 
         slot.pulse = Mathf.MoveTowards(slot.pulse, 0f, Time.deltaTime * 2.5f);
-        slot.root.localScale = Vector3.one * (1f + 0.12f * slot.pulse);
+        bool pressed = slot.pressed != null && slot.pressed();
+        slot.root.localScale = Vector3.one * (slot.baseScale * (1f + 0.12f * slot.pulse) * (pressed ? 0.9f : 1f));
         slot.accent.color = Color.Lerp(slot.color, Color.white, slot.pulse);
     }
 

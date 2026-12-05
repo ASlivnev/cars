@@ -35,6 +35,7 @@ public class TouchHoldButton : MonoBehaviour, IPointerDownHandler, IPointerUpHan
 {
     public System.Action<bool> onChanged;
     bool held;
+    public bool Held => held;
 
     public void OnPointerDown(PointerEventData eventData) => Set(true);
     public void OnPointerUp(PointerEventData eventData) => Set(false);
@@ -45,21 +46,26 @@ public class TouchHoldButton : MonoBehaviour, IPointerDownHandler, IPointerUpHan
     {
         if(held == value) return;
         held = value;
-        transform.localScale = Vector3.one * (value ? 0.92f : 1f);
+        if(!keepScale) transform.localScale = Vector3.one * (value ? 0.92f : 1f);
         onChanged?.Invoke(value);
     }
+
+    // Масштаб кнопки задаёт сам HUD (слоты оружия) - кнопка его не трогает.
+    public bool keepScale;
 }
 
 // Экранная кнопка "нажал": срабатывает в момент касания, не дожидаясь отпускания.
 public class TouchTapButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
 {
     public System.Action onTap;
+    public bool Down { get; private set; }
 
     public void OnPointerDown(PointerEventData eventData)
     {
-        transform.localScale = Vector3.one * 0.92f;
+        Down = true;
         onTap?.Invoke();
     }
 
-    public void OnPointerUp(PointerEventData eventData) => transform.localScale = Vector3.one;
+    public void OnPointerUp(PointerEventData eventData) => Down = false;
+    void OnDisable() => Down = false;
 }
