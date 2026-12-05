@@ -33,6 +33,7 @@ public class CarMine : MonoBehaviour
         // поставить галочку на префабе мины, она бы толкала машины физикой как обычная стена.
         GetComponent<Collider>().isTrigger = true;
         armTime = Time.time + armDelay;
+        SpatialAudio.ApplyAll(gameObject);   // взрыв мины/гроба слышно только рядом
     }
 
     void OnTriggerEnter(Collider other)

@@ -43,7 +43,12 @@ public class PlayerAudioListener : MonoBehaviour
     void LateUpdate()
     {
         if(target == null || !IsPlayer(target)) target = FindPlayer();
-        if(target != null) transform.SetPositionAndRotation(target.position, target.rotation);
+        if(target == null) return;
+        // Лево/право - как на экране: слушатель смотрит туда же, куда камера (по горизонтали),
+        // а не по курсу машины, иначе на развороте звуки "менялись бы ушами".
+        Camera cam = Camera.main;
+        float yaw = cam != null ? cam.transform.eulerAngles.y : target.eulerAngles.y;
+        transform.SetPositionAndRotation(target.position, Quaternion.Euler(0f, yaw, 0f));
     }
 
     static bool IsPlayer(Transform car)

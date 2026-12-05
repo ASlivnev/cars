@@ -389,12 +389,15 @@ public class ArenaHUD : MonoBehaviour
                 if(car != null) selectionCars.Add(car);
             }
         }
-        selectionCars.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
-        // По умолчанию - машина, выбранная в гараже последней (или та, на которой вернёмся в бой).
-        string preferred = garageMode && !string.IsNullOrEmpty(respawnCar) ? respawnCar : Garage.Selected;
-        if(!string.IsNullOrEmpty(selectionRestoreCar)) preferred = selectionRestoreCar;
+        // Умный порядок (Garage.GarageOrder): первой - последний трофей, доступные машины - рядом с
+        // ней в обе стороны, закрытые - дальше всего.
+        List<PrometeoCarController> ordered = Garage.GarageOrder(selectionCars, c => c.name);
+        selectionCars.Clear();
+        selectionCars.AddRange(ordered);
+        selectionIndex = 0;
+        // Поворот телефона пересобирает экран - остаёмся на той же машине.
+        if(!string.IsNullOrEmpty(selectionRestoreCar)) selectionIndex = Mathf.Max(0, selectionCars.FindIndex(c => c.name == selectionRestoreCar));
         selectionRestoreCar = null;
-        selectionIndex = Mathf.Max(0, selectionCars.FindIndex(c => c.name == preferred));
         selectionPortrait = IsPortrait;
         SelectionLayout L = CurrentSelectionLayout;
 

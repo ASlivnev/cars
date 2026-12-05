@@ -111,8 +111,6 @@ public class PrometeoCarController : MonoBehaviour
       public float tireScreechSoundMinPitch = 0.85f;
       [Tooltip("Скорость (км/ч), на которой звук мотора выходит на полную громкость. Стоящая машина не гудит - громкость растёт от 0 вместе со скоростью")]
       public float engineSoundFullVolumeSpeed = 40f;
-      [Tooltip("Дистанция (м), дальше которой мотор и визг шин чужой машины уже не слышны (3D-звук)")]
-      public float soundMaxDistance = 70f;
       float initialCarEngineSoundVolume;
       bool handbrakeHeld;
 
@@ -449,11 +447,7 @@ public class PrometeoCarController : MonoBehaviour
     // В префабах звуки 2D - тогда моторы всех машин арены слышны одинаково громко, где бы они ни
     // были. Делаем их 3D: свою машину слышно (AudioListener на ней), чужие - только рядом.
     void MakeSpatial(AudioSource source){
-      source.spatialBlend = 1f;
-      source.rolloffMode = AudioRolloffMode.Linear;
-      source.minDistance = 6f;
-      source.maxDistance = soundMaxDistance;
-      source.dopplerLevel = 0f;
+      SpatialAudio.Apply(source);
     }
 
     public void CarSounds(){

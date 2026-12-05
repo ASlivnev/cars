@@ -95,5 +95,8 @@ public class CarRole : MonoBehaviour
             audioListener.enabled = false;
         }
         PlayerAudioListener.Ensure();
+
+        // Все звуки машины (выстрелы, удары, нитро, взрыв...) - объёмные: рядом громко, вдали тихо.
+        SpatialAudio.ApplyAll(gameObject);
     }
 }

@@ -25,6 +25,7 @@ public static class Garage
         public bool trophy;
         public float rentLeft;
         public long cooldownUntil;   // unix-время (сек), до которого машина закрыта
+        public long trophyAt;        // unix-время последнего трофея - свежие показываются первыми
     }
 
     [Serializable]
@@ -134,6 +135,7 @@ public static class Garage
         s.trophy = true;
         s.rentLeft = RentSeconds;
         s.cooldownUntil = 0;
+        s.trophyAt = Now;
         TrophyTakenThisRound = true;
         Save();
         return true;
@@ -164,6 +166,43 @@ public static class Garage
         s.rentLeft = RentSeconds;
         s.cooldownUntil = 0;
         Save();
+    }
+
+    // Порядок машин в гараже - кольцо, которое листается в обе стороны. В центре (первой на экране)
+    // - последний трофей; остальные доступные машины по свежести трофея (Запорожец - после них)
+    // ложатся поочерёдно справа и слева от неё, поэтому в какую сторону ни листай, сначала идут
+    // доступные. Закрытые - на дальней стороне кольца: ближе к доступным ждущие открытия, потом
+    // ещё не добытые.
+    public static List<T> GarageOrder<T>(List<T> cars, System.Func<T, string> nameOf)
+    {
+        int Rank(Status status) => status == Status.Available || status == Status.Free ? 0 : status == Status.Cooldown ? 1 : 2;
+        long TrophyAt(string car) => Find(car, false)?.trophyAt ?? 0;
+
+        var sorted = new List<T>(cars);
+        sorted.Sort((a, b) => {
+            string na = nameOf(a), nb = nameOf(b);
+            int ra = Rank(StatusOf(na)), rb = Rank(StatusOf(nb));
+            if(ra != rb) return ra.CompareTo(rb);
+            if(ra == 0){
+                bool fa = na == FreeCar, fb = nb == FreeCar;
+                if(fa != fb) return fa ? 1 : -1;
+                int byTime = TrophyAt(nb).CompareTo(TrophyAt(na));
+                if(byTime != 0) return byTime;
+            }
+            return string.CompareOrdinal(na, nb);
+        });
+
+        var usable = sorted.FindAll(c => Rank(StatusOf(nameOf(c))) == 0);
+        var rest = sorted.FindAll(c => Rank(StatusOf(nameOf(c))) != 0);
+        var right = new List<T>();
+        var left = new List<T>();
+        for(int i = 0; i < usable.Count; i++) (i % 2 == 0 ? right : left).Add(usable[i]);
+        // Кольцо: [центр и правая сторона] + [закрытые] + [левая сторона в обратном порядке].
+        var ring = new List<T>(right);
+        ring.AddRange(rest);
+        left.Reverse();
+        ring.AddRange(left);
+        return ring;
     }
 
     // "7:05" - для таймеров в гараже и HUD.

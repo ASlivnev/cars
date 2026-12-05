@@ -78,7 +78,7 @@ public class ArenaPickup : MonoBehaviour
         if(car.GetComponent<NoPickups>() != null) return;   // броневику бонусы недоступны
         if(!Apply(car)) return;
 
-        if(pickupSound != null) AudioSource.PlayClipAtPoint(pickupSound, transform.position);
+        SpatialAudio.PlayAt(pickupSound, transform.position);
         PickedUp?.Invoke(this, car);
         SetAvailable(false);
     }

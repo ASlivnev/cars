@@ -103,10 +103,8 @@ public class CarJumpBooster : MonoBehaviour
         if(jumpSound != null){
             // Свой прыжок слышно всегда (2D), чужие - только рядом (3D), иначе пружины ботов со всей
             // карты звучали бы как свои. Высота чуть плавает - "бвоинг" не надоедает.
-            jumpSound.spatialBlend = car.isPlayerControlled ? 0f : 1f;
-            jumpSound.rolloffMode = AudioRolloffMode.Linear;
-            jumpSound.minDistance = 8f;
-            jumpSound.maxDistance = 70f;
+            SpatialAudio.Apply(jumpSound);
+            if(car.isPlayerControlled) jumpSound.spatialBlend = 0f;
             jumpSound.volume = 1f;
             jumpSound.priority = 16;
             jumpSound.pitch = Random.Range(0.92f, 1.12f);

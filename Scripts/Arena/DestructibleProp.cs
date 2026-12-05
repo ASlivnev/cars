@@ -130,7 +130,7 @@ public class DestructibleProp : MonoBehaviour
             Destroy(effect, 3f);
         }
         if(breakSound != null){
-            AudioSource.PlayClipAtPoint(breakSound, bounds.center);
+            SpatialAudio.PlayAt(breakSound, bounds.center);
         }
         if(explosionRadius > 0f){
             Explode(bounds.center, attacker);

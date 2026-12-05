@@ -35,15 +35,14 @@ public class SirenAbility : CarAbility
         sirenSource.clip = sirenClip;
         sirenSource.loop = true;
         sirenSource.playOnAwake = false;
-        sirenSource.rolloffMode = AudioRolloffMode.Linear;
-        sirenSource.minDistance = 10f;
-        sirenSource.maxDistance = 80f;
+        SpatialAudio.Apply(sirenSource);
     }
 
     protected override void Begin()
     {
         flasher.enabled = true;
         if(sirenSource.clip != null){
+            // Своя сирена - ровно со всех сторон (2D), чужая - объёмная, слышна только рядом.
             sirenSource.spatialBlend = car.isPlayerControlled ? 0f : 1f;
             sirenSource.Play();
         }
