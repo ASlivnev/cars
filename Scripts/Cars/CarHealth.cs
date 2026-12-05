@@ -303,7 +303,9 @@ public class CarHealth : MonoBehaviour
         // демпфирование, чтобы падение шло быстро, а не "как пёрышко".
         StartCoroutine(SpeedUpFallAfterPeak());
 
-        if(deathEffect != null){
+        // Взрыв - CarExplosionFX (яркий и без HDR/bloom, как рисует WebGL); старый эффект из
+        // префаба - только если материалов нового нет.
+        if(!CarExplosionFX.Spawn(transform.position) && deathEffect != null){
             var explosion = Instantiate(deathEffect, transform.position, transform.rotation);
             Destroy(explosion, 2f);
         }

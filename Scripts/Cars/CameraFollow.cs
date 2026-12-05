@@ -22,6 +22,27 @@ public class CameraFollow : MonoBehaviour {
 
 	Camera cam;
 
+	// Встряска от взрывов (CarExplosionFX): сила падает с расстоянием до камеры. Смещение
+	// накладывается в LateUpdate и снимается перед FixedUpdate - на слежение за машиной не влияет.
+	static CameraFollow active;
+	float shake;
+	Vector3 shakeApplied;
+
+	public static void Shake(Vector3 source, float strength){
+		if(active == null) return;
+		float distance = Vector3.Distance(active.transform.position, source);
+		active.shake = Mathf.Max(active.shake, strength * Mathf.Clamp01(1f - distance / 45f));
+	}
+
+	void OnEnable(){ active = this; }
+
+	void LateUpdate(){
+		transform.position -= shakeApplied;
+		shake = Mathf.MoveTowards(shake, 0f, Time.deltaTime * 1.5f);
+		shakeApplied = shake > 0f ? Random.insideUnitSphere * shake : Vector3.zero;
+		transform.position += shakeApplied;
+	}
+
 	// minFOV/maxFOV - вертикальный угол для экрана 16:9. В окне уже (телефон вертикально, узкое окно)
 	// вертикальный угол растёт, чтобы по ширине было видно примерно столько же, сколько на 16:9,
 	// а не узкую щель вокруг машины. Сверху ограничен - иначе картинку сильно искажает.
@@ -78,6 +99,8 @@ public class CameraFollow : MonoBehaviour {
 	{
 		// Машина могла быть уничтожена (CarHealth.Die() делает Destroy(gameObject)) -
 		// без этой проверки камера падает с MissingReferenceException.
+		transform.position -= shakeApplied;
+		shakeApplied = Vector3.zero;
 		if(carTransform == null) return;
 
 		//Look at car

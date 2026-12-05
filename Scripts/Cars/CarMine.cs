@@ -49,7 +49,8 @@ public class CarMine : MonoBehaviour
 
     void Explode()
     {
-        if(explosionEffectPrefab != null){
+        // Взрыв поменьше машинного; старый эффект - только если нового нет (см. CarExplosionFX).
+        if(!CarExplosionFX.Spawn(transform.position, 0.7f) && explosionEffectPrefab != null){
             GameObject explosion = Instantiate(explosionEffectPrefab, transform.position, transform.rotation);
             Destroy(explosion, 2f);
         }

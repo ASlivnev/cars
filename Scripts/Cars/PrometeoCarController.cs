@@ -113,6 +113,13 @@ public class PrometeoCarController : MonoBehaviour
       public float engineSoundFullVolumeSpeed = 40f;
       float initialCarEngineSoundVolume;
       bool handbrakeHeld;
+      // CarSounds (10 раз в секунду) задаёт цель, а Update плавно к ней подводит - иначе громкость
+      // и тон мотора менялись ступеньками, и звук "кашлял". Визг шин не обрывается Stop(), а
+      // затухает и звучит не меньше screechMinTime - иначе на границе заноса он то обрывался, то
+      // начинался заново.
+      float engineTargetVolume, engineTargetPitch = 1f;
+      float screechTargetVolume, screechStartedAt;
+      const float screechMinTime = 0.35f;
 
     //CONTROLS
 
@@ -231,6 +238,7 @@ public class PrometeoCarController : MonoBehaviour
         // We save the initial pitch of the car engine sound.
         if(carEngineSound != null){
           initialCarEngineSoundPitch = carEngineSound.pitch;
+          engineTargetPitch = initialCarEngineSoundPitch;
           initialCarEngineSoundVolume = carEngineSound.volume;
           // На стоящей машине мотор молчит - громкость поднимает CarSounds() вместе со скоростью.
           carEngineSound.volume = 0f;
@@ -311,6 +319,7 @@ public class PrometeoCarController : MonoBehaviour
       // и отрыве от земли — из-за этого у тяжёлого грузовика спидометр и звук мотора
       // постоянно «сбрасывались» вниз.
       carSpeed = Vector3.Dot(carRigidbody.linearVelocity, transform.forward) * 3.6f;
+      SmoothSounds();
       // Save the local velocity of the car in the x axis. Used to know if the car is drifting.
       localVelocityX = transform.InverseTransformDirection(carRigidbody.linearVelocity).x;
       // Save the local velocity of the car in the z axis. Used to know if the car is going forward or backwards.
@@ -450,29 +459,44 @@ public class PrometeoCarController : MonoBehaviour
       SpatialAudio.Apply(source);
     }
 
+    void SmoothSounds(){
+      if(!useSounds) return;
+      float dt = Time.deltaTime;
+      if(carEngineSound != null){
+        carEngineSound.volume = Mathf.MoveTowards(carEngineSound.volume, engineTargetVolume, initialCarEngineSoundVolume * 2f * dt);
+        carEngineSound.pitch = Mathf.MoveTowards(carEngineSound.pitch, engineTargetPitch, 3f * dt);
+      }
+      if(tireScreechSound != null && tireScreechSound.isPlaying){
+        tireScreechSound.volume = Mathf.MoveTowards(tireScreechSound.volume, screechTargetVolume, initialTireScreechSoundVolume * 6f * dt);
+        if(screechTargetVolume <= 0f && tireScreechSound.volume <= 0.001f) tireScreechSound.Stop();
+      }
+    }
+
     public void CarSounds(){
 
       if(useSounds){
         try{
           if(carEngineSound != null){
-            float engineSoundPitch = initialCarEngineSoundPitch + (Mathf.Abs(carRigidbody.linearVelocity.magnitude) / 25f);
-            carEngineSound.pitch = engineSoundPitch;
+            engineTargetPitch = initialCarEngineSoundPitch + (Mathf.Abs(carRigidbody.linearVelocity.magnitude) / 25f);
             float loudness = Mathf.SmoothStep(0f, 1f, Mathf.Abs(carSpeed) / engineSoundFullVolumeSpeed);
-            carEngineSound.volume = Mathf.MoveTowards(carEngineSound.volume, initialCarEngineSoundVolume * loudness, initialCarEngineSoundVolume * 0.25f);
+            engineTargetVolume = initialCarEngineSoundVolume * loudness;
           }
           if((isDrifting) || (isTractionLocked && Mathf.Abs(carSpeed) > 12f)){
-            if(!tireScreechSound.isPlaying){
+            if(!tireScreechSound.isPlaying || screechTargetVolume <= 0f){
               // Разброс pitch + масштабирование pitch/громкости от скорости - у нас всего один
               // звук визга шин, без этого он бы звучал абсолютно одинаково при каждом торможении.
               float speedFactor = Mathf.Clamp01(Mathf.Abs(carSpeed) / tireScreechSoundFullSpeed);
               float basePitch = Mathf.Lerp(tireScreechSoundMinPitch, 1f, speedFactor);
-              tireScreechSound.pitch = basePitch + UnityEngine.Random.Range(-tireScreechSoundPitchRandomness, tireScreechSoundPitchRandomness);
-              tireScreechSound.volume = initialTireScreechSoundVolume * Mathf.Lerp(tireScreechSoundMinVolumeFactor, 1f, speedFactor);
-
-              tireScreechSound.Play();
+              screechTargetVolume = initialTireScreechSoundVolume * Mathf.Lerp(tireScreechSoundMinVolumeFactor, 1f, speedFactor);
+              if(!tireScreechSound.isPlaying){
+                tireScreechSound.pitch = basePitch + UnityEngine.Random.Range(-tireScreechSoundPitchRandomness, tireScreechSoundPitchRandomness);
+                tireScreechSound.volume = screechTargetVolume * 0.5f;
+                tireScreechSound.Play();
+                screechStartedAt = Time.time;
+              }
             }
-          }else if((!isDrifting) && (!isTractionLocked || Mathf.Abs(carSpeed) < 12f)){
-            tireScreechSound.Stop();
+          }else if(Time.time - screechStartedAt >= screechMinTime){
+            screechTargetVolume = 0f;   // затухает в SmoothSounds, там же и останавливается
           }
         }catch(Exception ex){
           Debug.LogWarning(ex);
