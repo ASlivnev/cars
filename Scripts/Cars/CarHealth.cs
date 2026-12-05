@@ -222,6 +222,16 @@ public class CarHealth : MonoBehaviour
     public event System.Action<CarHealth, float> Damaged;
     // (жертва, атакующий или null, урон) - для всех машин сразу: вампиризм скорой (VampireDrain).
     public static event System.Action<CarHealth, CarHealth, float> AnyDamaged;
+    // (жертва, убийца или null) - машина уничтожена. ArenaRound по нему выдаёт трофеи.
+    public static event System.Action<CarHealth, CarHealth> AnyDied;
+
+    // Самоуничтожение (AfkSelfDestruct): без фрага, сквозь неуязвимость после возрождения.
+    public void SelfDestruct()
+    {
+        if(isDead) return;
+        invulnerableUntil = 0f;
+        TakeDamage(currentHealth + 1f, null);
+    }
 
     public void TakeDamage(float amount, CarHealth attacker = null)
     {
@@ -259,6 +269,7 @@ public class CarHealth : MonoBehaviour
         if(lastAttacker != null){
             FragBoard.AddFrag(lastAttacker.gameObject.name);
         }
+        AnyDied?.Invoke(this, lastAttacker);
 
         EnemyCarAI ai = GetComponent<EnemyCarAI>();
         if(ai != null){

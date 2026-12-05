@@ -48,6 +48,7 @@ public class ArenaHUD : MonoBehaviour
         public TMP_Text rowName;
         public TMP_Text rowFrags;
         public TMP_Text rowDeaths;
+        public TMP_Text rowRank;
         public CanvasGroup rowGroup;
         public bool wasDead;
     }
@@ -119,6 +120,25 @@ public class ArenaHUD : MonoBehaviour
     RectTransform markersRoot;
     TMP_Text playerFragsText;
     int lastPlayerFrags;
+    TMP_Text playerRankText, scoreDots;
+    RectTransform weaponsBar, touchRoot;
+
+    // Гараж (Garage): тот же экран выбора машины, открытый посреди раунда с экрана гибели.
+    bool garageMode;
+    string respawnCar;              // на какой машине игрок вернётся в бой
+    bool garageAutoOpened;          // на этой гибели гараж уже открывался сам (аренда кончилась)
+    bool wasPlayerDead;
+    PrometeoCarController pendingSwitch;   // ArenaRound.PlayerSwitched - HUD перестраивается
+    TMP_Text deathCarText, respawnHint;
+    GameObject respawnButton;
+
+    CanvasGroup trophyBanner;
+    TMP_Text trophyName;
+    float trophyAge = -1f;
+    TMP_Text rentText, afkText;
+    LineRenderer playerRing, playerRingPulse;
+    PrometeoCarController ringCar;
+    float ringRadius;
 
     GameObject winScreen, loseScreen;
     TMP_Text winSubtitle, loseSubtitle;
@@ -158,6 +178,8 @@ public class ArenaHUD : MonoBehaviour
         ArenaRound.CarRespawned += OnCarRespawned;
         ArenaRound.RoundEnded += OnRoundEnded;
         ArenaRound.PlayerSelected += OnPlayerSelected;
+        ArenaRound.PlayerSwitched += OnPlayerSwitched;
+        ArenaRound.TrophyEarned += OnTrophyEarned;
         if(ArenaRound.Instance != null) BuildRoundUI();
     }
 
@@ -167,6 +189,9 @@ public class ArenaHUD : MonoBehaviour
         ArenaRound.CarRespawned -= OnCarRespawned;
         ArenaRound.RoundEnded -= OnRoundEnded;
         ArenaRound.PlayerSelected -= OnPlayerSelected;
+        ArenaRound.PlayerSwitched -= OnPlayerSwitched;
+        ArenaRound.TrophyEarned -= OnTrophyEarned;
+        if(playerRing != null) Destroy(playerRing.transform.parent.gameObject);
     }
 
     // Машины регистрируются в PrometeoCarController.AllCars в OnEnable - к Start() все уже там.
@@ -174,7 +199,11 @@ public class ArenaHUD : MonoBehaviour
     void Start()
     {
         if(ArenaRound.Instance != null && ArenaRound.Instance.AwaitingPlayerSelection){
-            BuildSelectionScreen();
+            // Гараж читается из сохранений площадки - только после инициализации SDK.
+            CrazyGamesBridge.WhenReady(() => {
+                Garage.Load();
+                BuildSelectionScreen();
+            });
             return;
         }
         BuildPlayerUI(null);
@@ -182,11 +211,44 @@ public class ArenaHUD : MonoBehaviour
 
     void OnPlayerSelected(PrometeoCarController selected)
     {
+        CloseSelectionScreen();
+        BuildPlayerUI(selected);
+    }
+
+    void CloseSelectionScreen()
+    {
         if(selectionScreen != null) Destroy(selectionScreen);
         selectionScreen = null;
         if(previewStage != null) Destroy(previewStage.gameObject);
+        previewStage = null;
+        selectionCars.Clear();
+        selectionDots.Clear();
+        garageMode = false;
         canvasRect.GetComponent<Canvas>().enabled = true;
-        BuildPlayerUI(selected);
+    }
+
+    // Игрок вернулся в бой на другой машине: таблица, радар, оружие - под новую машину. Старые
+    // экземпляры уничтожаются в конце кадра - перестраиваем HUD в следующем (Update).
+    void OnPlayerSwitched(PrometeoCarController newCar) => pendingSwitch = newCar;
+
+    void RebuildPlayerUI(PrometeoCarController newCar)
+    {
+        foreach(EnemyEntry e in enemies){
+            if(e.radarArrow != null) Destroy(e.radarArrow.gameObject);
+            if(e.marker != null) Destroy(e.marker.gameObject);
+        }
+        enemies.Clear();
+        if(scoreboard != null) Destroy(scoreboard.gameObject);
+        if(weaponsBar != null) Destroy(weaponsBar.gameObject);
+        if(jammedText != null) Destroy(jammedText.gameObject);
+        if(touchRoot != null) Destroy(touchRoot.gameObject);
+        nitroSlot = gunsSlot = minesSlot = jumpSlot = abilitySlot = rightBroadsideSlot = null;
+        playerRow = null;
+        playerCar = null;
+        TouchControls.ResetAll();
+        BuildPlayerUI(newCar);
+        trailRatio = 1f;
+        ShowToast("ВЫ В БОЮ · " + newCar.name.ToUpper(), AccentColor);
     }
 
     // selected == null - игрок тот, у кого CarRole.isPlayer (сцена без выбора машины).
@@ -211,6 +273,8 @@ public class ArenaHUD : MonoBehaviour
             playerGuns = playerCar.GetComponent<CarMachineGuns>();
             playerMines = playerCar.GetComponent<CarMineDropper>();
             playerJump = playerCar.GetComponent<CarJumpBooster>();
+            playerAbility = playerCar.GetComponent<CarAbility>();
+            respawnCar = playerCar.name;
         }
         SetScoutRadar(playerCar != null && playerCar.name == CarBalance.ScoutCar);
 
@@ -240,7 +304,10 @@ public class ArenaHUD : MonoBehaviour
     readonly List<PrometeoCarController> selectionCars = new List<PrometeoCarController>();
     int selectionIndex;
     CarPreviewStage previewStage;
-    TMP_Text selectionName, selectionCounter, selectionSpecial;
+    TMP_Text selectionName, selectionCounter, selectionSpecial, selectionStatus, selectionAdNote, goLabel;
+    Image goImage, adButton;
+    RawImage selectionView;
+    GameObject selectionLock;
     StatBar healthStat, speedStat, massStat;
     readonly List<Image> selectionDots = new List<Image>();
     RectTransform selectionNameRoot;
@@ -257,14 +324,28 @@ public class ArenaHUD : MonoBehaviour
         selectionContent.localScale = Vector3.one * scale;
     }
 
+    // Гараж посреди раунда (с экрана гибели): игра не на паузе, выбор только запоминается - в бой
+    // игрок возвращается кнопкой "В БОЙ!" экрана гибели.
+    void OpenGarage()
+    {
+        if(selectionScreen != null) return;
+        garageMode = true;
+        BuildSelectionScreen();
+    }
+
     void BuildSelectionScreen()
     {
-        foreach(PrometeoCarController car in PrometeoCarController.AllCars){
-            if(car != null) selectionCars.Add(car);
+        // Модели - с нетронутых шаблонов возрождения (живые машины бывают помяты и разбиты).
+        if(ArenaRound.Instance != null) selectionCars.AddRange(ArenaRound.Instance.CarTemplates);
+        if(selectionCars.Count == 0){
+            foreach(PrometeoCarController car in PrometeoCarController.AllCars){
+                if(car != null) selectionCars.Add(car);
+            }
         }
         selectionCars.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
-        // По умолчанию - машина, которая была игроком в сцене.
-        selectionIndex = Mathf.Max(0, selectionCars.FindIndex(c => c.GetComponent<CarRole>()?.isPlayer == true));
+        // По умолчанию - машина, выбранная в гараже последней (или та, на которой вернёмся в бой).
+        string preferred = garageMode && !string.IsNullOrEmpty(respawnCar) ? respawnCar : Garage.Selected;
+        selectionIndex = Mathf.Max(0, selectionCars.FindIndex(c => c.name == preferred));
 
         // Свой Canvas поверх всего; игровой HUD на время выбора скрыт (включает OnPlayerSelected).
         var canvasGo = new GameObject("Car Selection", typeof(RectTransform));
@@ -291,7 +372,7 @@ public class ArenaHUD : MonoBehaviour
         selectionContent = root;
         FitSelectionContent();
 
-        TMP_Text title = Txt("Title", root, "ВЫБЕРИТЕ МАШИНУ", 58, AccentColor, TextAlignmentOptions.Center, numberFontAsset);
+        TMP_Text title = Txt("Title", root, garageMode ? "ГАРАЖ" : "ВЫБЕРИТЕ МАШИНУ", 58, AccentColor, TextAlignmentOptions.Center, numberFontAsset);
         Place(title.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 490f), new Vector2(1200f, 80f));
         title.characterSpacing = 8f;
         if(numberFontAsset == null) title.fontStyle = FontStyles.Bold;
@@ -306,6 +387,14 @@ public class ArenaHUD : MonoBehaviour
         view.texture = previewStage.Texture;
         view.raycastTarget = true;
         view.gameObject.AddComponent<CarPreviewDrag>().stage = previewStage;
+        selectionView = view;
+
+        // Закрытая машина: модель затемнена, поверх - "ЗАКРЫТА".
+        TMP_Text lockText = Txt("Lock", frame, "ЗАКРЫТА", 72, new Color(1f, 1f, 1f, 0.85f), TextAlignmentOptions.Center, numberFontAsset);
+        Stretch(lockText.rectTransform);
+        lockText.characterSpacing = 12f;
+        if(numberFontAsset == null) lockText.fontStyle = FontStyles.Bold;
+        selectionLock = lockText.gameObject;
 
         RectTransform accent = Img("Accent", frame, RoundedSprite(), AccentColor).rectTransform;
         accent.anchorMin = new Vector2(0f, 0f);
@@ -331,6 +420,19 @@ public class ArenaHUD : MonoBehaviour
         selectionSpecial.fontStyle = FontStyles.Bold;
         selectionSpecial.characterSpacing = 2f;
 
+        // Доступность машины в гараже (Garage) - внизу окна с моделью; у закрытой на время машины
+        // посреди окна - кнопка rewarded-рекламы (необязательная, открывает машину сразу).
+        RectTransform statusBack = Img("Status Back", root, RoundedSprite(), new Color(0f, 0f, 0f, 0.55f)).rectTransform;
+        Place(statusBack, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, viewY - viewH * 0.5f + 34f), new Vector2(viewW - 40f, 46f));
+        selectionStatus = Txt("Status", statusBack, "", 24, Color.white, TextAlignmentOptions.Center);
+        Stretch(selectionStatus.rectTransform);
+        selectionStatus.fontStyle = FontStyles.Bold;
+        selectionStatus.characterSpacing = 2f;
+        adButton = TextButton(root, "Ad Button", "СМОТРЕТЬ РЕКЛАМУ И ОТКРЫТЬ", new Color(0.3f, 0.85f, 0.4f), new Vector2(0f, viewY - 100f), new Vector2(540f, 66f), 22, WatchAdForSelected, out TMP_Text adLabel);
+        adLabel.characterSpacing = 1f;
+        selectionAdNote = Txt("Ad Note", root, "", 16, new Color(1f, 1f, 1f, 0.8f), TextAlignmentOptions.Center);
+        Place(selectionAdNote.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, viewY - 148f), new Vector2(600f, 24f));
+
         // Характеристики - относительно лучшей машины арены.
         float maxHealth = 1f, maxSpeed = 1f, maxMass = 1f;
         foreach(PrometeoCarController car in selectionCars){
@@ -353,7 +455,7 @@ public class ArenaHUD : MonoBehaviour
         }
 
         // Кнопка старта.
-        Image goImage = Img("Go Button", root, RoundedSprite(), Color.white);
+        goImage = Img("Go Button", root, RoundedSprite(), Color.white);
         goImage.raycastTarget = true;
         Place(goImage.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -428f), new Vector2(360f, 72f));
         Button goButton = goImage.gameObject.AddComponent<Button>();
@@ -365,17 +467,107 @@ public class ArenaHUD : MonoBehaviour
         colors.pressedColor = Color.Lerp(AccentColor, Color.black, 0.25f);
         goButton.colors = colors;
         goButton.onClick.AddListener(ConfirmSelection);
-        TMP_Text goLabel = Txt("Label", goImage.rectTransform, "В БОЙ", 34, new Color(0.08f, 0.08f, 0.1f), TextAlignmentOptions.Center);
+        goLabel = Txt("Label", goImage.rectTransform, garageMode ? "ВЫБРАТЬ" : "В БОЙ", 34, new Color(0.08f, 0.08f, 0.1f), TextAlignmentOptions.Center);
         Stretch(goLabel.rectTransform);
         goLabel.fontStyle = FontStyles.Bold;
         goLabel.characterSpacing = 8f;
 
-        TMP_Text hint = Txt("Hint", root, touchMode ? "‹ ›  ВЫБОР     ВЕДИТЕ ПАЛЬЦЕМ ПО МАШИНЕ  ПОВЕРНУТЬ" : "← →  ВЫБОР     ENTER  В БОЙ     МЫШЬ  ПОВЕРНУТЬ     M  ЗВУК", touchMode ? 20 : 15, DimTextColor, TextAlignmentOptions.Center);
+        // В гараже посреди раунда - выход без смены машины.
+        if(garageMode){
+            TextButton(root, "Back Button", "НАЗАД", new Color(1f, 1f, 1f, 0.75f), new Vector2(-560f, 490f), new Vector2(200f, 60f), 24, CloseSelectionScreen, out _);
+        }
+
+        TMP_Text hint = Txt("Hint", root, touchMode ? "‹ ›  ВЫБОР     ВЕДИТЕ ПАЛЬЦЕМ ПО МАШИНЕ  ПОВЕРНУТЬ"
+            : "← →  ВЫБОР     ENTER  " + (garageMode ? "ВЫБРАТЬ     ESC  НАЗАД" : "В БОЙ") + "     МЫШЬ  ПОВЕРНУТЬ     M  ЗВУК", touchMode ? 20 : 15, DimTextColor, TextAlignmentOptions.Center);
         Place(hint.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -500f), new Vector2(1200f, 22f));
         hint.characterSpacing = 3f;
 
         selectionScreen = canvasGo;
         ShowSelected(0);
+    }
+
+    // Кнопка с надписью (гараж, экран гибели).
+    Image TextButton(RectTransform parent, string objectName, string label, Color color, Vector2 position, Vector2 size, float fontSize, UnityEngine.Events.UnityAction onClick, out TMP_Text text)
+    {
+        Image image = Img(objectName, parent, RoundedSprite(), Color.white);
+        image.raycastTarget = true;
+        Place(image.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), position, size);
+        Button button = image.gameObject.AddComponent<Button>();
+        button.targetGraphic = image;
+        ColorBlock colors = button.colors;
+        colors.normalColor = color;
+        colors.highlightedColor = Color.Lerp(color, Color.white, 0.35f);
+        colors.selectedColor = color;
+        colors.pressedColor = Color.Lerp(color, Color.black, 0.25f);
+        colors.disabledColor = new Color(0.35f, 0.35f, 0.38f, 0.6f);
+        button.colors = colors;
+        button.onClick.AddListener(() => { onClick(); EventSystem.current?.SetSelectedGameObject(null); });
+        text = Txt("Label", image.rectTransform, label, fontSize, new Color(0.08f, 0.08f, 0.1f), TextAlignmentOptions.Center);
+        Stretch(text.rectTransform, 6f);
+        text.fontStyle = FontStyles.Bold;
+        text.characterSpacing = 3f;
+        return image;
+    }
+
+    // Доступность выбранной в слайдере машины: подпись, замок, кнопки "В БОЙ" и рекламы.
+    void UpdateSelectionStatus()
+    {
+        if(selectionCars.Count == 0 || selectionStatus == null) return;
+        string car = selectionCars[selectionIndex].name;
+        Garage.Status status = Garage.StatusOf(car);
+        bool usable = status == Garage.Status.Free || status == Garage.Status.Available;
+
+        switch(status){
+            case Garage.Status.Free:
+                selectionStatus.text = "ДОСТУПНА ВСЕГДА";
+                selectionStatus.color = new Color(0.4f, 0.95f, 0.5f);
+                break;
+            case Garage.Status.Available:
+                selectionStatus.text = "ТРОФЕЙ · ДОСТУПНА ЕЩЁ " + Garage.FormatTime(Garage.RentLeft(car)) + " ИГРЫ";
+                selectionStatus.color = new Color(0.4f, 0.95f, 0.5f);
+                break;
+            case Garage.Status.Cooldown:
+                selectionStatus.text = "ВРЕМЯ ВЫШЛО · ОТКРОЕТСЯ ЧЕРЕЗ " + Garage.FormatTime(Garage.CooldownLeft(car));
+                selectionStatus.color = AccentColor;
+                break;
+            default:
+                selectionStatus.text = "ЗАКРЫТА · УНИЧТОЖЬТЕ ЭТУ МАШИНУ В БОЮ — ОНА ПОПАДЁТ В ГАРАЖ";
+                selectionStatus.color = new Color(1f, 0.4f, 0.3f);
+                break;
+        }
+
+        selectionLock.SetActive(!usable);
+        selectionView.color = usable ? Color.white : new Color(0.35f, 0.35f, 0.38f);
+        goImage.GetComponent<Button>().interactable = usable;
+        goLabel.text = usable ? (garageMode ? "ВЫБРАТЬ" : "В БОЙ") : "ЗАКРЫТА";
+
+        bool canWatch = status == Garage.Status.Cooldown;
+        adButton.gameObject.SetActive(canWatch);
+        adButton.GetComponent<Button>().interactable = CrazyGamesBridge.RewardedAvailable && !CrazyGamesBridge.AdInProgress;
+        selectionAdNote.gameObject.SetActive(canWatch);
+        if(canWatch && selectionAdNote.text == "") selectionAdNote.text = CrazyGamesBridge.RewardedAvailable ? "НЕОБЯЗАТЕЛЬНО · ОТКРОЕТ МАШИНУ НА 10 МИНУТ" : "РЕКЛАМА НЕДОСТУПНА";
+
+        for(int i = 0; i < selectionDots.Count; i++){
+            bool dotUsable = Garage.IsUsable(selectionCars[i].name);
+            Color c = i == selectionIndex ? AccentColor : new Color(1f, 1f, 1f, dotUsable ? 0.45f : 0.12f);
+            selectionDots[i].color = c;
+        }
+    }
+
+    void WatchAdForSelected()
+    {
+        if(selectionCars.Count == 0) return;
+        string car = selectionCars[selectionIndex].name;
+        CrazyGamesBridge.ShowRewarded(
+            () => {
+                Garage.UnlockByAd(car);
+                if(selectionAdNote != null) selectionAdNote.text = "";
+                selectionPulse = 1f;
+                ShowToast(car.ToUpper() + " ОТКРЫТА НА 10 МИНУТ", new Color(0.4f, 0.95f, 0.5f));
+            },
+            () => {
+                if(selectionAdNote != null) selectionAdNote.text = "РЕКЛАМА СЕЙЧАС НЕДОСТУПНА — ПОПРОБУЙТЕ ПОЗЖЕ";
+            });
     }
 
     void ArrowButton(string objectName, RectTransform parent, int direction, Vector2 position)
@@ -453,9 +645,10 @@ public class ArenaHUD : MonoBehaviour
         massStat.shown = rb != null ? rb.mass / massStat.max : 0f;
 
         for(int i = 0; i < selectionDots.Count; i++){
-            selectionDots[i].color = i == selectionIndex ? AccentColor : new Color(1f, 1f, 1f, 0.2f);
             selectionDots[i].rectTransform.sizeDelta = Vector2.one * (i == selectionIndex ? 14f : 10f);
         }
+        if(selectionAdNote != null) selectionAdNote.text = "";
+        UpdateSelectionStatus();
         selectionPulse = 1f;
     }
 
@@ -467,11 +660,27 @@ public class ArenaHUD : MonoBehaviour
 
     void ConfirmSelection()
     {
-        if(ArenaRound.Instance != null && selectionCars.Count > 0) ArenaRound.Instance.SelectPlayer(selectionCars[selectionIndex]);
+        if(selectionCars.Count == 0) return;
+        string car = selectionCars[selectionIndex].name;
+        if(!Garage.IsUsable(car)) return;
+        Garage.Selected = car;
+
+        if(garageMode){
+            respawnCar = car;
+            CloseSelectionScreen();
+            return;
+        }
+        PrometeoCarController live = PrometeoCarController.AllCars.Find(c => c != null && c.name == car);
+        if(ArenaRound.Instance != null && live != null) ArenaRound.Instance.SelectPlayer(live);
     }
 
     void UpdateSelection()
     {
+        if(garageMode && Input.GetKeyDown(KeyCode.Escape)){
+            CloseSelectionScreen();
+            return;
+        }
+        UpdateSelectionStatus();
         if(Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.D)) ShowSelected(+1);
         if(Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.A)) ShowSelected(-1);
         if(Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Space)){
@@ -598,7 +807,6 @@ public class ArenaHUD : MonoBehaviour
             Place(speedo, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-60f, -290f), speedo.sizeDelta);
             speedo.localScale = Vector3.one * 0.6f;
         }
-        if(scoreboard != null) scoreboard.localScale = Vector3.one * 0.8f;
         toastRoot.anchoredPosition = new Vector2(0f, -210f);
     }
 
@@ -606,6 +814,7 @@ public class ArenaHUD : MonoBehaviour
     {
         RectTransform root = NewRect("Touch Controls", canvasRect, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
         Stretch(root);
+        touchRoot = root;
         root.SetSiblingIndex(1); // под панелями HUD, над метками врагов
 
         // Руль.
@@ -846,11 +1055,16 @@ public class ArenaHUD : MonoBehaviour
         }
     }
 
+    // Таблица во время раунда - три лидера и, если игрок не среди них, "..." и строка игрока со
+    // своим местом (SortScoreboard). Строка игрока подсвечена. Полная таблица - в конце раунда.
+    const int ScoreboardTop = 3;
+
     void BuildScoreboard()
     {
         const float rowHeight = 32f;
-        float height = 64f + rowHeight * (enemies.Count + (playerCar != null ? 1 : 0)) + 10f;
+        float height = 64f + rowHeight * (ScoreboardTop + 2) + 10f;
         scoreboard = Panel("Scoreboard", canvasRect, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(30f, -30f), new Vector2(430f, height));
+        if(touchMode) scoreboard.localScale = Vector3.one * 0.8f;
 
         TMP_Text title = Txt("Title", scoreboard, "ТАБЛИЦА", 17, DimTextColor, TextAlignmentOptions.TopLeft);
         Place(title.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(22f, -18f), new Vector2(200f, 24f));
@@ -865,6 +1079,11 @@ public class ArenaHUD : MonoBehaviour
         if(playerCar != null){
             RectTransform row = NewRect("Row You", scoreboard, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(0f, rowHeight));
             playerRow = row;
+            RectTransform highlight = Img("Highlight", row, RoundedSprite(), new Color(AccentColor.r, AccentColor.g, AccentColor.b, 0.22f)).rectTransform;
+            Stretch(highlight);
+            highlight.offsetMin = new Vector2(8f, 1f);
+            highlight.offsetMax = new Vector2(-8f, -1f);
+            playerRankText = RankText(row, AccentColor);
             Image icon = Img("Icon", row, CircleSprite(), Color.white);
             Place(icon.rectTransform, new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(32f, 0f), new Vector2(12f, 12f));
             TMP_Text name = Txt("Name", row, "ВЫ · " + playerCar.name, 19, Color.white, TextAlignmentOptions.Left);
@@ -884,6 +1103,7 @@ public class ArenaHUD : MonoBehaviour
 
             Image icon = Img("Icon", row, TriangleSprite(), e.color);
             Place(icon.rectTransform, new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(32f, 0f), new Vector2(14f, 16f));
+            e.rowRank = RankText(row, DimTextColor);
 
             e.rowName = Txt("Name", row, e.car.name, 19, Color.white, TextAlignmentOptions.Left);
             Place(e.rowName.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(50f, 0f), new Vector2(170f, rowHeight));
@@ -899,11 +1119,25 @@ public class ArenaHUD : MonoBehaviour
             Place(e.rowDeaths.rectTransform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-22f, 0f), new Vector2(60f, rowHeight));
             y -= rowHeight;
         }
+
+        scoreDots = Txt("Dots", scoreboard, "· · ·", 22, DimTextColor, TextAlignmentOptions.Center);
+        Place(scoreDots.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, -64f - ScoreboardTop * rowHeight - rowHeight * 0.5f), new Vector2(200f, rowHeight));
+        scoreDots.gameObject.SetActive(false);
+    }
+
+    // Место в таблице - слева от значка строки.
+    TMP_Text RankText(RectTransform row, Color color)
+    {
+        TMP_Text rank = Txt("Rank", row, "", 17, color, TextAlignmentOptions.Right);
+        Place(rank.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0f), new Vector2(24f, 32f));
+        rank.fontStyle = FontStyles.Bold;
+        return rank;
     }
 
     void BuildWeaponSlots()
     {
         RectTransform bar = NewRect("Weapons", canvasRect, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 30f), new Vector2(4 * 150f + 3 * 14f, 104f));
+        weaponsBar = bar;
         weaponsGroup = bar.gameObject.AddComponent<CanvasGroup>();
         jammedText = Txt("Jammed", canvasRect, "ПОМЕХИ · ОРУЖИЕ ЗАГЛУШЕНО", 22, JammerAura.JamColor, TextAlignmentOptions.Center);
         Place(jammedText.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 144f), new Vector2(600f, 30f));
@@ -1033,12 +1267,21 @@ public class ArenaHUD : MonoBehaviour
         if(muteScaler != null) muteScaler.matchWidthOrHeight = match;
         if(Input.GetKeyDown(KeyCode.M)) ToggleMute();
 
-        // Пока идёт выбор машины, игрока ещё нет - работает только экран выбора.
+        // Пока идёт выбор машины, игрока ещё нет - работает только экран выбора. Гараж посреди
+        // раунда закрывается сам, если раунд кончился.
         if(selectionScreen != null){
-            UpdateSelection();
-            return;
+            if(garageMode && ArenaRound.Instance != null && ArenaRound.Instance.IsOver) CloseSelectionScreen();
+            else{
+                UpdateSelection();
+                return;
+            }
         }
         if(cam == null) cam = Camera.main;
+        if(pendingSwitch != null){
+            PrometeoCarController newCar = pendingSwitch;
+            pendingSwitch = null;
+            RebuildPlayerUI(newCar);
+        }
 
         UpdateHealth();
         UpdateSpeed();
@@ -1048,6 +1291,9 @@ public class ArenaHUD : MonoBehaviour
         UpdateToasts();
         UpdateEndScreens();
         UpdateRound();
+        UpdateTrophyBanner();
+        UpdateRentAndAfk();
+        UpdatePlayerRing();
     }
 
     // ------------------------------------------------------------------ раунд (ArenaRound)
@@ -1068,13 +1314,203 @@ public class ArenaHUD : MonoBehaviour
         Place(title.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 40f), new Vector2(1000f, 100f));
         title.fontStyle = FontStyles.Bold;
         title.characterSpacing = 6f;
+        title.rectTransform.anchoredPosition = new Vector2(0f, 150f);
+        deathCarText = Txt("Car", overlay, "", 26, Color.white, TextAlignmentOptions.Center);
+        Place(deathCarText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 75f), new Vector2(1200f, 40f));
+        deathCarText.fontStyle = FontStyles.Bold;
+        deathCarText.characterSpacing = 3f;
         deathCountdown = Txt("Countdown", overlay, "", 30, Color.white, TextAlignmentOptions.Center);
-        Place(deathCountdown.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -30f), new Vector2(800f, 50f));
+        Place(deathCountdown.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 10f), new Vector2(800f, 50f));
+
+        // "В БОЙ!" - только после отсчёта; сам игрок не возрождается. Гараж - в любой момент.
+        respawnButton = TextButton(overlay, "Respawn Button", "В БОЙ!", AccentColor, new Vector2(0f, -70f), new Vector2(380f, 84f), 38, RespawnPlayer, out TMP_Text respawnLabel).gameObject;
+        respawnLabel.characterSpacing = 8f;
+        TextButton(overlay, "Garage Button", "ГАРАЖ", new Color(1f, 1f, 1f, 0.85f), new Vector2(0f, -172f), new Vector2(300f, 64f), 28, OpenGarage, out _);
+        respawnHint = Txt("Hint", overlay, touchMode ? "" : "ENTER — В БОЙ     G — ГАРАЖ", 15, DimTextColor, TextAlignmentOptions.Center);
+        Place(respawnHint.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -232f), new Vector2(800f, 24f));
+        respawnHint.characterSpacing = 4f;
         deathOverlay = overlay.gameObject;
         deathOverlay.SetActive(false);
 
-        // Сообщения сдвигаем под таймер.
-        toastRoot.anchoredPosition = new Vector2(0f, -116f);
+        // Время аренды машины (Garage) - под таймером раунда.
+        rentText = Txt("Rent", canvasRect, "", 18, DimTextColor, TextAlignmentOptions.Center);
+        Place(rentText.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -104f), new Vector2(900f, 26f));
+        rentText.fontStyle = FontStyles.Bold;
+        rentText.characterSpacing = 3f;
+
+        // Предупреждение о бездействии (AfkSelfDestruct).
+        afkText = Txt("AFK", canvasRect, "", 34, new Color(1f, 0.32f, 0.25f), TextAlignmentOptions.Center);
+        Place(afkText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 200f), new Vector2(1200f, 50f));
+        afkText.fontStyle = FontStyles.Bold;
+        afkText.characterSpacing = 4f;
+        afkText.gameObject.SetActive(false);
+
+        BuildTrophyBanner();
+
+        // Сообщения сдвигаем под таймер и время машины.
+        toastRoot.anchoredPosition = new Vector2(0f, -140f);
+    }
+
+    // Трофей - большая золотая плашка посреди верхней части экрана: игра не прерывается.
+    void BuildTrophyBanner()
+    {
+        Color gold = new Color(1f, 0.82f, 0.25f);
+        RectTransform banner = Panel("Trophy Banner", canvasRect, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 190f), new Vector2(820f, 170f));
+        banner.pivot = new Vector2(0.5f, 0.5f);
+        banner.anchoredPosition = new Vector2(0f, 190f);
+        RectTransform stripe = Img("Stripe", banner, RoundedSprite(), gold).rectTransform;
+        stripe.anchorMin = new Vector2(0f, 1f);
+        stripe.anchorMax = new Vector2(1f, 1f);
+        stripe.pivot = new Vector2(0.5f, 1f);
+        stripe.offsetMin = new Vector2(20f, -9f);
+        stripe.offsetMax = new Vector2(-20f, -3f);
+
+        TMP_Text title = Txt("Title", banner, "ТРОФЕЙ!", 60, gold, TextAlignmentOptions.Center, numberFontAsset);
+        Place(title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -10f), new Vector2(800f, 70f));
+        title.characterSpacing = 10f;
+        if(numberFontAsset == null) title.fontStyle = FontStyles.Bold;
+        trophyName = Txt("Name", banner, "", 30, Color.white, TextAlignmentOptions.Center);
+        Place(trophyName.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -80f), new Vector2(800f, 40f));
+        trophyName.fontStyle = FontStyles.Bold;
+        trophyName.characterSpacing = 3f;
+        TMP_Text hint = Txt("Hint", banner, "ОНА ОТКРЫТА НА 10 МИНУТ · ВЫБРАТЬ МОЖНО В ГАРАЖЕ ПОСЛЕ ГИБЕЛИ", 16, DimTextColor, TextAlignmentOptions.Center);
+        Place(hint.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -124f), new Vector2(800f, 26f));
+        hint.characterSpacing = 2f;
+
+        trophyBanner = banner.gameObject.AddComponent<CanvasGroup>();
+        trophyBanner.alpha = 0f;
+        trophyBanner.blocksRaycasts = false;
+        banner.gameObject.SetActive(false);
+    }
+
+    void OnTrophyEarned(string carName)
+    {
+        if(trophyBanner == null) return;
+        trophyName.text = carName.ToUpper() + " ДОБАВЛЕНА В ГАРАЖ";
+        trophyBanner.gameObject.SetActive(true);
+        trophyAge = 0f;
+    }
+
+    // 5 секунд: выскакивает с подскоком, держится, гаснет.
+    void UpdateTrophyBanner()
+    {
+        if(trophyBanner == null || trophyAge < 0f) return;
+        trophyAge += Time.unscaledDeltaTime;
+        const float life = 5f;
+        if(trophyAge >= life){
+            trophyAge = -1f;
+            trophyBanner.gameObject.SetActive(false);
+            return;
+        }
+        float pop = Mathf.Clamp01(trophyAge / 0.35f);
+        float scale = pop < 1f ? Mathf.Lerp(0.6f, 1f, pop) + Mathf.Sin(pop * Mathf.PI) * 0.18f : 1f + Mathf.Sin(trophyAge * 6f) * 0.015f;
+        trophyBanner.transform.localScale = Vector3.one * scale;
+        trophyBanner.alpha = Mathf.Min(pop * 3f, Mathf.Clamp01((life - trophyAge) / 0.6f));
+    }
+
+    // Время аренды машины игрока и предупреждение о самоуничтожении при бездействии.
+    void UpdateRentAndAfk()
+    {
+        bool alive = playerCar != null && playerHealth != null && !playerHealth.isDead
+            && ArenaRound.Instance != null && !ArenaRound.Instance.IsOver;
+        if(rentText != null){
+            string car = playerCar != null ? playerCar.name : "";
+            Garage.Status status = alive ? Garage.StatusOf(car) : Garage.Status.Free;
+            rentText.gameObject.SetActive(alive && status != Garage.Status.Free);
+            if(status == Garage.Status.Available){
+                float left = Garage.RentLeft(car);
+                rentText.text = "ВРЕМЯ МАШИНЫ " + Garage.FormatTime(left);
+                rentText.color = left < 60f ? Color.Lerp(AccentColor, Color.white, Mathf.PingPong(Time.time * 2f, 1f)) : DimTextColor;
+            }else if(status != Garage.Status.Free){
+                rentText.text = "ВРЕМЯ МАШИНЫ ВЫШЛО · ПОСЛЕ ГИБЕЛИ ВЫБЕРИТЕ ДРУГУЮ В ГАРАЖЕ";
+                rentText.color = new Color(1f, 0.4f, 0.3f);
+            }
+        }
+
+        if(afkText != null){
+            AfkSelfDestruct afk = alive ? playerCar.GetComponent<AfkSelfDestruct>() : null;
+            bool warn = afk != null && afk.IdleTime >= 4f;
+            afkText.gameObject.SetActive(warn);
+            if(warn){
+                afkText.text = "НЕТ ДЕЙСТВИЙ · САМОУНИЧТОЖЕНИЕ ЧЕРЕЗ " + Mathf.CeilToInt(afk.TimeLeft);
+                afkText.alpha = 0.6f + 0.4f * Mathf.Sin(Time.time * 10f);
+            }
+        }
+    }
+
+    // Кружок на земле под машиной игрока - чтобы сразу найти себя в куче машин.
+    void UpdatePlayerRing()
+    {
+        bool show = playerCar != null && playerHealth != null && !playerHealth.isDead;
+        if(playerRing == null){
+            if(!show) return;
+            var root = new GameObject("Player Ring");
+            playerRing = CreateRing(root.transform, 0.22f);
+            playerRingPulse = CreateRing(root.transform, 0.12f);
+        }
+        playerRing.transform.parent.gameObject.SetActive(show);
+        if(!show) return;
+
+        if(ringCar != playerCar){
+            ringCar = playerCar;
+            ringRadius = 2f;
+            Bounds bounds = new Bounds(playerCar.transform.position, Vector3.zero);
+            bool any = false;
+            foreach(Renderer r in playerCar.GetComponentsInChildren<Renderer>()){
+                if(r is LineRenderer || r is ParticleSystemRenderer || r is TrailRenderer) continue;
+                if(any) bounds.Encapsulate(r.bounds); else { bounds = r.bounds; any = true; }
+            }
+            if(any) ringRadius = Mathf.Clamp(Mathf.Max(bounds.extents.x, bounds.extents.z) + 0.5f, 1.8f, 4.5f);
+        }
+
+        Vector3 center = playerCar.transform.position;
+        float y = center.y - 0.3f;
+        if(Physics.Raycast(center + Vector3.up, Vector3.down, out RaycastHit hit, 5f, ~0, QueryTriggerInteraction.Ignore)
+            && hit.transform.root != playerCar.transform.root) y = hit.point.y + 0.06f;
+        Color c = AccentColor;
+        c.a = 0.85f + 0.15f * Mathf.Sin(Time.time * 4f);
+        SetRing(playerRing, center, y, ringRadius, c);
+        float t = Mathf.Repeat(Time.time * 0.7f, 1f);
+        c.a = 0.6f * (1f - t);
+        SetRing(playerRingPulse, center, y, ringRadius * (1f + t * 0.6f), c);
+    }
+
+    static Material ringMaterial;
+
+    static LineRenderer CreateRing(Transform parent, float width)
+    {
+        if(ringMaterial == null) ringMaterial = new Material(Shader.Find("Sprites/Default"));
+        var go = new GameObject("Ring");
+        go.transform.SetParent(parent, false);
+        go.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+        LineRenderer line = go.AddComponent<LineRenderer>();
+        line.useWorldSpace = true;
+        line.loop = true;
+        line.positionCount = 64;
+        line.widthMultiplier = width;
+        line.sharedMaterial = ringMaterial;
+        line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        line.receiveShadows = false;
+        line.alignment = LineAlignment.TransformZ;
+        return line;
+    }
+
+    static void SetRing(LineRenderer ring, Vector3 center, float y, float radius, Color color)
+    {
+        for(int i = 0; i < ring.positionCount; i++){
+            float a = i * Mathf.PI * 2f / ring.positionCount;
+            ring.SetPosition(i, new Vector3(center.x + Mathf.Cos(a) * radius, y, center.z + Mathf.Sin(a) * radius));
+        }
+        ring.startColor = ring.endColor = color;
+    }
+
+    // Кнопка "В БОЙ!": на машине из гаража; если она уже закрыта (аренда кончилась) - на Запорожце.
+    void RespawnPlayer()
+    {
+        ArenaRound round = ArenaRound.Instance;
+        if(round == null || !round.PlayerCanRespawn) return;
+        if(string.IsNullOrEmpty(respawnCar) || !Garage.IsUsable(respawnCar)) respawnCar = Garage.Selected;
+        round.RespawnPlayer(respawnCar);
     }
 
     void UpdateRound()
@@ -1091,8 +1527,31 @@ public class ArenaHUD : MonoBehaviour
 
         bool playerDead = playerHealth != null && playerHealth.isDead && !round.IsOver;
         deathOverlay.SetActive(playerDead);
+
+        // Только что погиб: если машина больше не доступна (аренда вышла) - сразу в гараж.
+        if(playerDead && !wasPlayerDead){
+            garageAutoOpened = false;
+            if(!string.IsNullOrEmpty(respawnCar) && !Garage.IsUsable(respawnCar)){
+                respawnCar = Garage.Selected;
+                garageAutoOpened = true;
+                OpenGarage();
+            }
+        }
+        wasPlayerDead = playerDead;
+
         if(playerDead && playerCar != null){
-            deathCountdown.text = "Возрождение через " + Mathf.CeilToInt(round.RespawnTimeLeft(playerCar.name));
+            bool ready = round.PlayerCanRespawn;
+            respawnButton.SetActive(ready);
+            deathCountdown.gameObject.SetActive(!ready);
+            deathCountdown.text = "Можно вернуться через " + Mathf.CeilToInt(round.RespawnTimeLeft(playerCar.name));
+            if(respawnHint != null) respawnHint.gameObject.SetActive(ready && !touchMode);
+
+            string car = string.IsNullOrEmpty(respawnCar) ? Garage.Selected : respawnCar;
+            Garage.Status status = Garage.StatusOf(car);
+            deathCarText.text = "МАШИНА: " + car.ToUpper()
+                + (status == Garage.Status.Available ? " · ЕЩЁ " + Garage.FormatTime(Garage.RentLeft(car)) : "");
+            if(ready && (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter))) RespawnPlayer();
+            if(Input.GetKeyDown(KeyCode.G)) OpenGarage();
         }
     }
 
@@ -1296,7 +1755,7 @@ public class ArenaHUD : MonoBehaviour
         slot.accent.color = Color.Lerp(slot.color, Color.white, slot.pulse);
     }
 
-    readonly List<(RectTransform row, int frags, int deaths)> scoreOrder = new List<(RectTransform, int, int)>();
+    readonly List<(RectTransform row, TMP_Text rank, int frags, int deaths)> scoreOrder = new List<(RectTransform, TMP_Text, int, int)>();
 
     // Строки таблицы плавно переезжают на свои места: больше фрагов - выше, при равенстве - меньше
     // смертей (как и в итоговой таблице ArenaRound.GetStandings).
@@ -1307,11 +1766,11 @@ public class ArenaHUD : MonoBehaviour
 
         scoreOrder.Clear();
         if(playerRow != null && playerCar != null){
-            scoreOrder.Add((playerRow, FragBoard.GetFrags(playerCar.name), round != null ? round.DeathsOf(playerCar.name) : 0));
+            scoreOrder.Add((playerRow, playerRankText, FragBoard.GetFrags(playerCar.name), round != null ? round.DeathsOf(playerCar.name) : 0));
         }
         foreach(EnemyEntry e in enemies){
             if(e.row == null) continue;
-            scoreOrder.Add((e.row, FragBoard.GetFrags(e.carName), round != null ? round.DeathsOf(e.carName) : 0));
+            scoreOrder.Add((e.row, e.rowRank, FragBoard.GetFrags(e.carName), round != null ? round.DeathsOf(e.carName) : 0));
         }
         // Сортировка устойчивая (вставками), чтобы строки с равным счётом не прыгали между кадрами.
         for(int i = 1; i < scoreOrder.Count; i++){
@@ -1325,12 +1784,30 @@ public class ArenaHUD : MonoBehaviour
         }
 
         const float rowHeight = 32f;
+        int playerIndex = scoreOrder.FindIndex(s => s.row == playerRow);
+        bool playerBelowTop = playerIndex >= ScoreboardTop;
         for(int i = 0; i < scoreOrder.Count; i++){
             RectTransform row = scoreOrder[i].row;
+            bool visible = i < ScoreboardTop || i == playerIndex;
+            int slot = i < ScoreboardTop ? i : ScoreboardTop + 1;
             Vector2 pos = row.anchoredPosition;
-            pos.y = Mathf.Lerp(pos.y, -64f - i * rowHeight, Time.unscaledDeltaTime * 10f);
+            float targetY = -64f - slot * rowHeight;
+            if(visible && !row.gameObject.activeSelf){
+                row.gameObject.SetActive(true);
+                pos.y = targetY;   // появилась - сразу на месте, без проезда через всю таблицу
+            }else if(!visible){
+                if(row.gameObject.activeSelf) row.gameObject.SetActive(false);
+                continue;
+            }
+            pos.y = Mathf.Lerp(pos.y, targetY, Time.unscaledDeltaTime * 10f);
             row.anchoredPosition = pos;
+            if(scoreOrder[i].rank != null) scoreOrder[i].rank.text = (i + 1).ToString();
         }
+        scoreDots.gameObject.SetActive(playerBelowTop);
+        float height = 64f + rowHeight * (playerBelowTop ? ScoreboardTop + 2 : ScoreboardTop) + 10f;
+        Vector2 size = scoreboard.sizeDelta;
+        size.y = Mathf.Lerp(size.y, height, Time.unscaledDeltaTime * 10f);
+        scoreboard.sizeDelta = size;
     }
 
     void UpdateEnemies()

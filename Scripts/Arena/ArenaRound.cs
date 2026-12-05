@@ -9,13 +9,18 @@ using UnityEngine;
 // Возрождение - это новый экземпляр машины: в Awake, до того как машины успеют проснуться, с каждой
 // из них снимается неактивная копия-шаблон. Обломки старой машины удаляются в момент возрождения.
 // Имя машины сохраняется - по нему FragBoard считает фраги.
+//
+// Игрок после гибели возрождается не сам: по истечении respawnDelay ArenaHUD показывает кнопку
+// "В БОЙ!" и зовёт RespawnPlayer - возможно, с другой машиной из гаража (Garage). Тогда игрок и
+// бот на этой машине меняются ролями, а их счёт (фраги, смерти) - местами: счёт идёт за игроком.
+// Уничтожив чужую машину, игрок получает её трофеем в гараж (не больше одного за раунд).
 [DefaultExecutionOrder(-1000)]
 public class ArenaRound : MonoBehaviour
 {
     [Tooltip("Длительность раунда (сек)")]
     public float roundDuration = 180f;
     [Tooltip("Через сколько секунд после уничтожения машина возрождается")]
-    public float respawnDelay = 3f;
+    public float respawnDelay = 6f;
     [Tooltip("Сколько секунд после возрождения машина неуязвима")]
     public float spawnProtection = 2f;
     [Tooltip("Точки возрождения (y не важен). Выбирается случайная, рядом с которой нет других машин")]
@@ -30,6 +35,10 @@ public class ArenaRound : MonoBehaviour
     public static event System.Action RoundEnded;
     // Игрок выбрал машину на стартовом экране - раунд начался.
     public static event System.Action<PrometeoCarController> PlayerSelected;
+    // Игрок вернулся в бой на другой машине (новая машина игрока) - HUD перестраивается.
+    public static event System.Action<PrometeoCarController> PlayerSwitched;
+    // Игрок уничтожил машину и получил её трофеем в гараж (имя машины).
+    public static event System.Action<string> TrophyEarned;
 
     public float TimeLeft { get; private set; }
     public bool IsOver { get; private set; }
@@ -62,6 +71,9 @@ public class ArenaRound : MonoBehaviour
     {
         Instance = this;
         TimeLeft = roundDuration;
+        CrazyGamesBridge.Init();
+        Garage.ResetRound();
+        CarHealth.AnyDied += OnAnyDied;
 
         // Неактивный контейнер: шаблоны внутри него не просыпаются и не участвуют в игре.
         templateRoot = new GameObject("Respawn Templates");
@@ -72,6 +84,7 @@ public class ArenaRound : MonoBehaviour
             // Перевёрнутую машину ставит на колёса CarAutoFlip - добавляем его до снятия шаблона,
             // чтобы он был и у всех возрождённых копий.
             if(car.GetComponent<CarAutoFlip>() == null) car.gameObject.AddComponent<CarAutoFlip>();
+            if(car.GetComponent<AfkSelfDestruct>() == null) car.gameObject.AddComponent<AfkSelfDestruct>();
             CarBalance.Apply(car);
             GameObject template = Instantiate(car.gameObject, templateRoot.transform);
             template.name = car.name;
@@ -110,6 +123,8 @@ public class ArenaRound : MonoBehaviour
 
     void OnDestroy()
     {
+        CarHealth.AnyDied -= OnAnyDied;
+        CrazyGamesBridge.SetGameplay(false);
         if(AwaitingPlayerSelection){
             Time.timeScale = 1f;
             AudioListener.pause = false;
@@ -209,9 +224,86 @@ public class ArenaRound : MonoBehaviour
 
             e.respawnTimer -= Time.deltaTime;
             if(e.respawnTimer <= 0f){
+                // Игрок возвращается в бой сам - кнопкой "В БОЙ!" (RespawnPlayer).
+                if(e.isPlayer){
+                    e.respawnTimer = 0f;
+                    continue;
+                }
                 Respawn(e);
             }
         }
+
+        // Время аренды машины игрока (Garage) идёт, пока он на ней едет.
+        Entry player = PlayerEntry;
+        bool playerAlive = player != null && player.health != null && !player.health.isDead;
+        if(playerAlive) Garage.Tick(player.name, Time.deltaTime);
+        CrazyGamesBridge.SetGameplay(playerAlive);
+    }
+
+    Entry PlayerEntry => entries.Find(e => e.isPlayer);
+
+    // Нетронутые копии всех машин арены (шаблоны возрождения) - для гаража: живые экземпляры
+    // бывают помяты или разбиты. Компоненты читать можно, сами объекты выключены.
+    public List<PrometeoCarController> CarTemplates
+    {
+        get
+        {
+            var list = new List<PrometeoCarController>();
+            foreach(Entry e in entries){
+                PrometeoCarController car = e.template != null ? e.template.GetComponent<PrometeoCarController>() : null;
+                if(car != null) list.Add(car);
+            }
+            return list;
+        }
+    }
+
+    // Игрок уничтожен и отсчёт возрождения кончился - можно вернуться в бой.
+    public bool PlayerCanRespawn
+    {
+        get
+        {
+            Entry player = PlayerEntry;
+            return player != null && !IsOver && player.health != null && player.health.isDead && player.respawnTimer == 0f;
+        }
+    }
+
+    // Кнопка "В БОЙ!": игрок возрождается на машине carName (выбор в гараже). Если это другая
+    // машина - игрок и бот на ней меняются ролями и счётом, бот возрождается на старой машине
+    // игрока, а прежний экземпляр машины carName убирается без засчёта смерти.
+    public void RespawnPlayer(string carName)
+    {
+        if(!PlayerCanRespawn) return;
+        Entry player = PlayerEntry;
+        Entry target = entries.Find(e => e.name == carName);
+        if(target == null || target == player){
+            Respawn(player);
+            return;
+        }
+
+        player.isPlayer = false;
+        target.isPlayer = true;
+        (player.deaths, target.deaths) = (target.deaths, player.deaths);
+        FragBoard.Swap(player.name, target.name);
+        target.respawnTimer = -1f;
+
+        switchingPlayer = true;
+        Respawn(target);
+        Respawn(player);
+        switchingPlayer = false;
+        PlayerSwitched?.Invoke(target.car);
+    }
+
+    bool switchingPlayer;
+
+    // Трофей: игрок уничтожил чужую машину.
+    void OnAnyDied(CarHealth victim, CarHealth killer)
+    {
+        if(IsOver || victim == null || killer == null) return;
+        Entry player = PlayerEntry;
+        if(player == null || killer != player.health || victim == player.health) return;
+        if(!Garage.TryAddTrophy(victim.gameObject.name)) return;
+        CrazyGamesBridge.HappyTime();
+        TrophyEarned?.Invoke(victim.gameObject.name);
     }
 
     void Respawn(Entry e)
@@ -234,11 +326,20 @@ public class ArenaRound : MonoBehaviour
         toCenter.y = 0f;
         float yaw = (toCenter.sqrMagnitude > 0.01f ? Quaternion.LookRotation(toCenter).eulerAngles.y : 0f) + Random.Range(-30f, 30f);
 
+        // Роль - в шаблон до копирования: CarRole.Awake копии включит/выключит ИИ по ней.
+        CarRole templateRole = e.template.GetComponent<CarRole>();
+        if(templateRole != null) templateRole.isPlayer = e.isPlayer;
         GameObject spawned = Instantiate(e.template, new Vector3(point.x, 0.5f, point.z), Quaternion.Euler(0f, yaw, 0f));
         spawned.name = e.name;
         e.car = spawned.GetComponent<PrometeoCarController>();
         e.health = spawned.GetComponent<CarHealth>();
         e.health.invulnerableUntil = Time.time + spawnProtection;
+        e.car.isPlayerControlled = e.isPlayer;
+        e.car.useUI = e.isPlayer;
+        if(e.isPlayer && e.car.carSpeedText == null && templateRole != null){
+            GameObject speedText = GameObject.Find(templateRole.speedTextObjectName);
+            if(speedText != null) e.car.carSpeedText = speedText.GetComponent<UnityEngine.UI.Text>();
+        }
 
         if(e.isPlayer){
             CameraFollow follow = FindAnyObjectByType<CameraFollow>();
@@ -248,7 +349,8 @@ public class ArenaRound : MonoBehaviour
             }
         }
 
-        CarRespawned?.Invoke(oldCar, e.car);
+        // При пересадке игрока (RespawnPlayer) HUD перестраивается целиком по PlayerSwitched.
+        if(!switchingPlayer) CarRespawned?.Invoke(oldCar, e.car);
     }
 
     Vector3 PickSpawnPoint()
@@ -275,6 +377,7 @@ public class ArenaRound : MonoBehaviour
     void EndRound()
     {
         IsOver = true;
+        CrazyGamesBridge.SetGameplay(false);
         foreach(PrometeoCarController car in PrometeoCarController.AllCars.ToArray()){
             if(car == null) continue;
             EnemyCarAI ai = car.GetComponent<EnemyCarAI>();

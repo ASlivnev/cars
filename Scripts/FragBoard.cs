@@ -45,6 +45,16 @@ public class FragBoard : MonoBehaviour
         }
     }
 
+    // Игрок пересел на другую машину (ArenaRound.RespawnPlayer): счёт идёт за игроком, а не за
+    // машиной - фраги двух имён меняются местами.
+    public static void Swap(string a, string b)
+    {
+        int fa = GetFrags(a), fb = GetFrags(b);
+        frags[a] = fb;
+        frags[b] = fa;
+        if(instance != null) instance.RefreshText();
+    }
+
     // Для ArenaHUD - он рисует фраги в своей таблице соперников.
     public static int GetFrags(string carName)
     {

@@ -22297,7 +22297,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ArenaRound
   roundDuration: 180
-  respawnDelay: 3
+  respawnDelay: 6
   spawnProtection: 2
   spawnPoints:
   - {x: -120, y: 0, z: -120}

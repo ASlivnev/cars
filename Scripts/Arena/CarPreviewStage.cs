@@ -134,8 +134,10 @@ public class CarPreviewStage : MonoBehaviour
 
         var bounds = new Bounds();
         bool hasBounds = false;
-        foreach(Renderer r in car.GetComponentsInChildren<Renderer>()){
-            if(!r.enabled || !r.gameObject.activeInHierarchy) continue;
+        // Машина может быть шаблоном возрождения (ArenaRound.CarTemplates) - он лежит в выключенном
+        // контейнере, поэтому активность деталей проверяем только в пределах самой машины.
+        foreach(Renderer r in car.GetComponentsInChildren<Renderer>(true)){
+            if(!r.enabled || !ActiveWithin(r.transform, src)) continue;
             Mesh mesh = null;
             if(r is MeshRenderer){
                 MeshFilter mf = r.GetComponent<MeshFilter>();
@@ -169,6 +171,15 @@ public class CarPreviewStage : MonoBehaviour
         root.localPosition = -new Vector3(bounds.center.x, bounds.min.y, bounds.center.z) * scale;
         root.SetParent(pivot, false);
         return pivot;
+    }
+
+    static bool ActiveWithin(Transform t, Transform root)
+    {
+        for(; t != null; t = t.parent){
+            if(!t.gameObject.activeSelf) return false;
+            if(t == root) return true;
+        }
+        return true;
     }
 
     static Vector3[] BoxCorners(Bounds b)
