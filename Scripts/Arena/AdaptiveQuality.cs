@@ -16,6 +16,10 @@ public class AdaptiveQuality : MonoBehaviour
     // Ступень на всю игру: 0 - как настроено в проекте.
     static int level;
     static bool mobilePreset;
+    static bool lowPower;
+    public static bool Lightweight => lowPower || mobilePreset || level >= 1;
+    Camera worldCamera;
+    float farClip, fogStart, fogEnd;
     static bool originalsSaved;
     static float originalScale, originalShadowDistance;
 
@@ -29,6 +33,12 @@ public class AdaptiveQuality : MonoBehaviour
 
     void Start()
     {
+        int cores = SystemInfo.processorCount;
+        lowPower = cores > 0 && cores <= 4;
+        worldCamera = Camera.main;
+        if(worldCamera != null) farClip = worldCamera.farClipPlane;
+        fogStart = RenderSettings.fogStartDistance;
+        fogEnd = RenderSettings.fogEndDistance;
         asset = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
         CameraFollow follow = FindAnyObjectByType<CameraFollow>();
         cameraDistance = follow != null ? follow.offset.magnitude : 0f;
@@ -64,6 +74,7 @@ public class AdaptiveQuality : MonoBehaviour
 
     void Apply()
     {
+        bool noShadows = lowPower || level >= 1;
         if(asset != null){
             float scale = mobilePreset ? Mathf.Min(originalScale, 0.7f) : Mathf.Min(originalScale, 0.85f);
             if(level >= 1) scale *= 0.83f;
@@ -72,18 +83,16 @@ public class AdaptiveQuality : MonoBehaviour
             asset.renderScale = Mathf.Max(0.45f, scale);
             // Дальность URP отсчитывается от камеры, не от машины.
             float margin = mobilePreset ? 10f : 18f;
-            asset.shadowDistance = level >= 1 ? 0f : cameraDistance + margin;
+            asset.shadowDistance = noShadows ? 0f : cameraDistance + margin;
         }
-        if(sun != null) sun.shadows = level >= 1 ? LightShadows.None : sunShadows;
+        if(sun != null) sun.shadows = noShadows ? LightShadows.None : sunShadows;
 
         // Телефон: дымка гуще, дальше неё камера не рисует - меньше домов в кадре.
-        if(mobilePreset){
-            Camera cam = Camera.main;
-            if(cam != null) cam.farClipPlane = Mathf.Min(cam.farClipPlane, 300f);
-            if(RenderSettings.fog && RenderSettings.fogMode == FogMode.Linear){
-                RenderSettings.fogEndDistance = Mathf.Min(RenderSettings.fogEndDistance, 290f);
-                RenderSettings.fogStartDistance = Mathf.Min(RenderSettings.fogStartDistance, 80f);
-            }
+        float range = level >= 2 ? 155f : noShadows ? 195f : mobilePreset ? 255f : farClip;
+        if(worldCamera != null) worldCamera.farClipPlane = Mathf.Min(farClip, range);
+        if(RenderSettings.fog && RenderSettings.fogMode == FogMode.Linear){
+            RenderSettings.fogEndDistance = Lightweight ? Mathf.Min(fogEnd, range - 10f) : fogEnd;
+            RenderSettings.fogStartDistance = Lightweight ? Mathf.Min(fogStart, 80f) : fogStart;
         }
         settleTime = 1f;
         fastWindows = 0;

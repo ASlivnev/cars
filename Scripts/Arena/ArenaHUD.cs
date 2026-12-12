@@ -508,7 +508,7 @@ public class ArenaHUD : MonoBehaviour
         // Окно с моделью.
         float viewW = L.viewW, viewH = L.viewH, viewY = L.viewY;
         // Текстура - в пропорциях окна, иначе модель растягивается.
-        float resolution = Mathf.Clamp(Screen.width / L.size.x, 0.75f, touchMode ? 1f : 1.5f);
+        float resolution = Mathf.Clamp(Screen.width / L.size.x, 0.55f, AdaptiveQuality.Lightweight ? 0.8f : touchMode ? 1f : 1.25f);
         previewStage = CarPreviewStage.Create(Mathf.RoundToInt(viewW * resolution), Mathf.RoundToInt(viewH * resolution));
         // За непрозрачным меню не рисуем город второй камерой.
         if(!arenaHidden && cam != null){
@@ -863,11 +863,10 @@ public class ArenaHUD : MonoBehaviour
     static bool Muted => PlayerPrefs.GetInt(MutedPref, 0) == 1;
 
     // ------------------------------------------------------------------ заставка
-    // С первого кадра и до экрана выбора машины: тёмный экран с названием игры и крутящимся
-    // кольцом. Город за ней не виден. Текст только название - язык ещё неизвестен (SDK).
+    // После загрузки WebGL ждём SDK с такой же полосой на тёмном фоне.
 
     GameObject loadingCover;
-    RectTransform loadingSpinner;
+    RectTransform loadingBar;
 
     void BuildLoadingCover()
     {
@@ -883,22 +882,11 @@ public class ArenaHUD : MonoBehaviour
         var root = (RectTransform)go.transform;
 
         Stretch(Img("Background", root, StudioBackdrop(), Color.white).rectTransform);
-        TMP_Text title = Txt("Title", root, "WRECKMAGEDDON", 120, AccentColor, TextAlignmentOptions.Center, numberFontAsset);
-        Place(title.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 60f), new Vector2(-60f, 160f));
-        title.rectTransform.anchorMin = new Vector2(0f, 0.5f);
-        title.rectTransform.anchorMax = new Vector2(1f, 0.5f);
-        title.characterSpacing = 10f;
-        title.enableAutoSizing = true;
-        title.fontSizeMin = 40f;
-        title.fontSizeMax = 120f;
-        if(numberFontAsset == null) title.fontStyle = FontStyles.Bold;
-
-        Image ring = Img("Spinner", root, RingSprite(), AccentColor);
-        Place(ring.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -110f), new Vector2(70f, 70f));
-        ring.type = UnityEngine.UI.Image.Type.Filled;
-        ring.fillMethod = UnityEngine.UI.Image.FillMethod.Radial360;
-        ring.fillAmount = 0.7f;
-        loadingSpinner = ring.rectTransform;
+        Vector2 center = Vector2.one * 0.5f;
+        var track = Img("Track", root, null, new Color(1f, 1f, 1f, 0.14f));
+        Place(track.rectTransform, center, center, Vector2.zero, new Vector2(640f, 12f));
+        loadingBar = Img("Progress", track.transform, null, AccentColor).rectTransform;
+        Place(loadingBar, center, center, Vector2.zero, new Vector2(200f, 12f));
         loadingCover = go;
     }
 
@@ -906,7 +894,7 @@ public class ArenaHUD : MonoBehaviour
     {
         if(loadingCover != null) Destroy(loadingCover);
         loadingCover = null;
-        loadingSpinner = null;
+        loadingBar = null;
     }
 
     void BuildMuteButton()
@@ -1650,7 +1638,7 @@ public class ArenaHUD : MonoBehaviour
     void Update()
     {
         if(Input.GetKeyDown(KeyCode.M)) ToggleMute();
-        if(loadingSpinner != null) loadingSpinner.Rotate(0f, 0f, -240f * Time.unscaledDeltaTime);
+        if(loadingBar != null) loadingBar.anchoredPosition = new Vector2(220f * Mathf.Sin(Time.unscaledTime * 4f), 0f);
         if(canvasRect == null) return;   // интерфейс ещё не построен - ждём CrazyGames SDK
         UpdateScreenLayout();
 
@@ -2234,17 +2222,14 @@ public class ArenaHUD : MonoBehaviour
         bool playerDead = playerHealth != null && playerHealth.isDead && !round.IsOver;
         deathOverlay.SetActive(playerDead);
 
-        // Трофей предлагаем один раз. Назад оставляет прежнюю машину.
-        if(playerDead && (!wasPlayerDead || pendingTrophy != null)){
-            bool expired = !string.IsNullOrEmpty(respawnCar) && !Garage.IsUsable(respawnCar);
-            if(expired) respawnCar = Garage.Selected;
-            if(!string.IsNullOrEmpty(pendingTrophy) || expired){
-                selectionRestoreCar = pendingTrophy ?? respawnCar;
-                pendingTrophy = null;
-                OpenGarage();
-                wasPlayerDead = true;
-                return;
-            }
+        // Один автоматический вход на каждую гибель. «Назад» не открывает гараж повторно.
+        if(playerDead && !wasPlayerDead){
+            wasPlayerDead = true;
+            if(string.IsNullOrEmpty(respawnCar) || !Garage.IsUsable(respawnCar)) respawnCar = Garage.Selected;
+            selectionRestoreCar = pendingTrophy ?? respawnCar;
+            pendingTrophy = null;
+            OpenGarage();
+            return;
         }
         wasPlayerDead = playerDead;
 

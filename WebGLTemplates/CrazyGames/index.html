@@ -38,12 +38,8 @@
         place-content: center;
         justify-items: center;
         background: radial-gradient(ellipse at 50% 40%, #1e2b3b, #060911 78%);
-        color: #ff9e29;
-        font: italic 900 min(9vw, 13vh) Arial, sans-serif;
-        letter-spacing: -.055em;
       }
       .track {
-        margin-top: 4vh;
         width: min(62vw, 480px);
         background: #ffffff21;
         transform: skewX(-22deg);
@@ -76,7 +72,6 @@
       style="background: {{{ BACKGROUND_FILENAME ? 'url(\'Build/' + BACKGROUND_FILENAME.replace(/'/g, '%27') + '\') center / cover' : BACKGROUND_COLOR }}}"
     ></canvas>
     <div class="launch">
-      WRECKMAGEDDON
       <div class="track" role="progressbar" aria-label="Loading" aria-valuenow="0"><span></span></div>
       <button hidden type="button">Retry</button>
     </div>
@@ -158,8 +153,10 @@
             // Не раздуваем буфер до Retina/4K: ограничиваем число пикселей, а не размер окна.
             var isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
               || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
-            var pixelBudget = isMobile ? 1280 * 720 : 1920 * 1080;
-            var pixelRatio = Math.min(window.devicePixelRatio || 1, isMobile ? 1.25 : 1.5,
+            var lowPower = navigator.hardwareConcurrency <= 4 || navigator.deviceMemory <= 4;
+            var pixelBudget = lowPower ? (isMobile ? 960 * 540 : 1280 * 720)
+              : (isMobile ? 1280 * 720 : 1920 * 1080);
+            var pixelRatio = Math.min(window.devicePixelRatio || 1, lowPower ? 1 : isMobile ? 1.25 : 1.5,
               Math.sqrt(pixelBudget / Math.max(1, innerWidth * innerHeight)));
             const launch = document.querySelector(".launch");
             const track = launch.querySelector(".track");

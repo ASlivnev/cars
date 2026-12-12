@@ -258,7 +258,9 @@ public class EnemyCarAI : MonoBehaviour
     float fleePointTimer;
 
     NavMeshPath navPath;
-    Vector3[] pathCorners = new Vector3[0];
+    Vector3[] pathCorners = new Vector3[64];
+    int cornerCount;
+    RaycastHit[] obstacleHits = new RaycastHit[16];
     int pathCornerIndex;
     float pathRecalcTimer;
     bool directLineToTargetClear = true;
@@ -297,6 +299,8 @@ public class EnemyCarAI : MonoBehaviour
         baseMaxSpeed = car.GetMaxSpeed();
         lastCheckPosition = transform.position;
         PickRandomTarget();
+        pickupDecisionTimer = Random.Range(0f, pickupDecisionInterval);
+        targetEvaluationTimer = Random.Range(0f, targetEvaluationInterval);
 
         // Случайный старт кулдаунов - чтобы все боты не открывали огонь/форсаж/мины синхронно
         // в один момент.
@@ -450,7 +454,7 @@ public class EnemyCarAI : MonoBehaviour
     public string DebugState =>
         $"target={(currentTarget != null ? currentTarget.name : "-")} dist={(currentTarget != null ? FlatDistance(transform.position, currentTarget.position) : 0f):F0} " +
         $"speed={car.carSpeed:F0} retreat={IsRetreating()} evade={evadeTimer > 0f} pickup={(chasedPickup != null ? chasedPickup.type.ToString() : "-")} " +
-        $"tilt={Vector3.Angle(transform.up, Vector3.up):F0} y={transform.position.y:F1} reversing={isReversing} clump={isRetreatingFromClump} path={(directLineToTargetClear ? "direct" : pathCorners.Length + " corners")}";
+        $"tilt={Vector3.Angle(transform.up, Vector3.up):F0} y={transform.position.y:F1} reversing={isReversing} clump={isRetreatingFromClump} path={(directLineToTargetClear ? "direct" : cornerCount + " corners")}";
 
     // ------------------------------------------------------------------ характер
 
@@ -749,7 +753,7 @@ public class EnemyCarAI : MonoBehaviour
 
         pickupDecisionTimer -= Time.deltaTime;
         if(pickupDecisionTimer > 0f) return chasedPickup;
-        pickupDecisionTimer = pickupDecisionInterval;
+        pickupDecisionTimer = pickupDecisionInterval * (AdaptiveQuality.Lightweight ? 1.5f : 1f);
 
         // Подобранный бонус мог добавить машине нитро/мины/прыжок, которых не было на старте.
         if(nitro == null) nitro = GetComponent<CarNitro>();
@@ -820,16 +824,16 @@ public class EnemyCarAI : MonoBehaviour
 
         pathRecalcTimer -= Time.deltaTime;
         if(pathRecalcTimer <= 0f){
-            pathRecalcTimer = pathRecalcInterval;
+            pathRecalcTimer = pathRecalcInterval * (AdaptiveQuality.Lightweight ? 1.3f : 1f);
             RecalculatePath(targetPoint);
         }
 
-        if(directLineToTargetClear || pathCorners.Length < 2) return targetPoint;
+        if(directLineToTargetClear || cornerCount < 2) return targetPoint;
 
         // К следующему углу маршрута переходим, только когда до него есть свободный проезд шириной
         // с машину (или когда уже вплотную к текущему углу). Раньше переключение шло за 6 м до угла
         // по расстоянию, и бот начинал поворачивать слишком рано - срезал угол и бился о здание.
-        while(pathCornerIndex < pathCorners.Length - 1){
+        while(pathCornerIndex < cornerCount - 1){
             float distanceToCorner = FlatDistance(transform.position, pathCorners[pathCornerIndex]);
             bool reached = distanceToCorner < 2.5f;
             bool canCut = distanceToCorner < waypointReachDistance * 2f && IsCorridorClear(transform.position, pathCorners[pathCornerIndex + 1]);
@@ -838,7 +842,7 @@ public class EnemyCarAI : MonoBehaviour
         }
 
         // Последний угол - это сама цель, к ней едем напрямую с упреждением.
-        if(pathCornerIndex >= pathCorners.Length - 1) return targetPoint;
+        if(pathCornerIndex >= cornerCount - 1) return targetPoint;
         return pathCorners[pathCornerIndex];
     }
 
@@ -852,7 +856,7 @@ public class EnemyCarAI : MonoBehaviour
         directLineToTargetClear = toTarget.sqrMagnitude < 0.01f
             || (IsCorridorClear(transform.position, targetPoint) && !IsRealObstacle(origin, toTarget.normalized, toTarget.magnitude));
 
-        pathCorners = new Vector3[0];
+        cornerCount = 0;
         if(directLineToTargetClear) return;
 
         if(navPath == null) navPath = new NavMeshPath();
@@ -861,7 +865,12 @@ public class EnemyCarAI : MonoBehaviour
         if(!NavMesh.CalculatePath(fromHit.position, toHit.position, NavMesh.AllAreas, navPath)) return;
         if(navPath.status == NavMeshPathStatus.PathInvalid) return;
 
-        pathCorners = navPath.corners;
+        cornerCount = navPath.GetCornersNonAlloc(pathCorners);
+        if(cornerCount == pathCorners.Length){
+            pathCorners = navPath.corners;
+            cornerCount = pathCorners.Length;
+            System.Array.Resize(ref pathCorners, cornerCount + 16);
+        }
         pathCornerIndex = 1;
     }
 
@@ -882,7 +891,7 @@ public class EnemyCarAI : MonoBehaviour
     {
         distance = 0f;
         safeSpeed = float.MaxValue;
-        if(directLineToTargetClear || pathCornerIndex >= pathCorners.Length - 1 || pathCornerIndex < 1) return false;
+        if(directLineToTargetClear || pathCornerIndex >= cornerCount - 1 || pathCornerIndex < 1) return false;
 
         Vector3 corner = pathCorners[pathCornerIndex];
         Vector3 inDir = corner - transform.position;
@@ -1324,8 +1333,11 @@ public class EnemyCarAI : MonoBehaviour
 
     bool IsRealObstacle(Vector3 origin, Vector3 direction, float distance)
     {
-        RaycastHit[] hits = Physics.RaycastAll(origin, direction, distance, obstacleAvoidMask);
-        foreach(RaycastHit hit in hits){
+        int count;
+        while((count = Physics.RaycastNonAlloc(origin, direction, obstacleHits, distance, obstacleAvoidMask)) == obstacleHits.Length)
+            System.Array.Resize(ref obstacleHits, obstacleHits.Length * 2);
+        for(int i = 0; i < count; i++){
+            RaycastHit hit = obstacleHits[i];
             // Столкнулись с другой машиной - это не препятствие для объезда, а потенциальная цель.
             if(hit.collider.GetComponentInParent<PrometeoCarController>() != null) continue;
             // Разрушаемые объекты и брошенные машины - "мягкие" препятствия: каждый бот замечает

@@ -113,17 +113,23 @@ public class DestructibleProp : MonoBehaviour
         }
 
         // Осколки строятся из ещё видимых рендереров, а потом сами рендереры прячутся.
+        bool lightweight = AdaptiveQuality.Lightweight;
+        bool showDebris = !lightweight;
         foreach(MeshRenderer rend in GetComponentsInChildren<MeshRenderer>()){
+            showDebris |= rend.isVisible;
             MeshFilter mf = rend.GetComponent<MeshFilter>();
             if(chipMaterial == null) chipMaterial = rend.sharedMaterial;
-            if(mf != null && mf.sharedMesh != null && mf.sharedMesh.isReadable){
+            if(!lightweight && mf != null && mf.sharedMesh != null && mf.sharedMesh.isReadable){
                 SpawnFragments(mf, rend.sharedMaterial, bounds, hitPoint, impactVelocity);
             }
             rend.enabled = false;
         }
 
-        SpawnChips(bounds, chipMaterial, hitPoint, impactVelocity);
-        SpawnDust(bounds);
+        if(showDebris){
+            if(lightweight) debrisLifetime = Mathf.Min(debrisLifetime, 2f);
+            SpawnChips(bounds, chipMaterial, hitPoint, impactVelocity);
+            SpawnDust(bounds);
+        }
 
         if(breakEffect != null){
             GameObject effect = Instantiate(breakEffect, bounds.center, Quaternion.identity);
@@ -288,7 +294,8 @@ public class DestructibleProp : MonoBehaviour
     // машины её просто расталкивают.
     void SpawnChips(Bounds bounds, Material material, Vector3 hitPoint, Vector3 impactVelocity)
     {
-        for(int i = 0; i < chipCount; i++){
+        int count = AdaptiveQuality.Lightweight ? Mathf.Min(chipCount, 4) : chipCount;
+        for(int i = 0; i < count; i++){
             GameObject chip = GameObject.CreatePrimitive(PrimitiveType.Cube);
             chip.name = "Chip";
             chip.layer = LayerMask.NameToLayer("Ignore Raycast");

@@ -8,11 +8,11 @@ public sealed class ArenaTraining : MonoBehaviour
     public enum Stage { Drive, Chase, Mine, Escape, Boost, Ram, Fire, Complete }
     public Stage Step { get; private set; }
     public const string Prize = "LadaCar";
-    const string SaveKey = "arena.training.v4";
+    const string SaveKey = "arena.training.v5";
     const float StartZ = 120f;
     const float PointSpacing = 34f;
-    // 12 м до первого кольца, затем три отрезка по 34 м.
-    static readonly float[] route = { 0f, 3.6f, -3.6f, 0f };
+    // Сначала влево, затем вправо. Оба поворота за две точки.
+    static readonly float[] route = { 3f, -3f };
     public int Collected { get; private set; }
     public int PointCount => route.Length;
     public Vector3 Point(int index) => new Vector3(route[index], 0.14f, StartZ - 12f - PointSpacing * index);
