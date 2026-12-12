@@ -68,6 +68,7 @@ public class CarMachineGuns : MonoBehaviour
 
     void Update()
     {
+        if(Time.timeScale == 0f) return;
         if(!car.enabled) return;
 
         fireTimer -= Time.deltaTime;

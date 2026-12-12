@@ -28,6 +28,7 @@ public abstract class CarAbility : MonoBehaviour
 
     protected virtual void Update()
     {
+        if(Time.timeScale == 0f) return;
         if(health != null && health.isDead){
             if(IsActive) Stop();
             return;

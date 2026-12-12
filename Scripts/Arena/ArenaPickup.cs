@@ -55,6 +55,7 @@ public class ArenaPickup : MonoBehaviour
 
     void Update()
     {
+        if(Time.deltaTime <= 0f) return;
         if(!trigger.enabled){
             respawnTimer -= Time.deltaTime;
             if(respawnTimer <= 0f) SetAvailable(true);
@@ -62,8 +63,11 @@ public class ArenaPickup : MonoBehaviour
         }
 
         if(visual != null){
-            appearTimer = Mathf.Min(1f, appearTimer + Time.deltaTime * 2f);
-            visual.localScale = Vector3.one * Mathf.SmoothStep(0f, 1f, appearTimer);
+            if(appearTimer < 1f){
+                appearTimer = Mathf.Min(1f, appearTimer + Time.deltaTime * 2f);
+                visual.localScale = Vector3.one * Mathf.SmoothStep(0f, 1f, appearTimer);
+            }
+            if(!CameraFollow.NearView(transform.position)) return;
             visual.Rotate(0f, spinSpeed * Time.deltaTime, 0f, Space.World);
             visual.localPosition = visualBasePosition + Vector3.up * (Mathf.Sin(Time.time * bobSpeed + bobPhase) * bobHeight);
         }

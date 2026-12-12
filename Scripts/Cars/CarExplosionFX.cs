@@ -2,7 +2,7 @@ using UnityEngine;
 
 // Взрыв машины (и мины - поменьше). Собирается из систем частиц прямо в коде: вспышка, огненный
 // шар, искры, ударная волна по земле, клубы дыма, тлеющие угли, догорающее пламя, всполох света
-// и встряска камеры. Цвета подобраны под картинку без HDR и bloom (так рисует WebGL-сборка):
+// без тряски камеры. Цвета подобраны под картинку без HDR и bloom (так рисует WebGL-сборка):
 // яркость дают аддитивные слои, которые складываются до белого в центре.
 // Материалы - Resources/FX (лежат в Resources, чтобы нужные варианты шейдера попали в сборку).
 public static class CarExplosionFX
@@ -24,6 +24,8 @@ public static class CarExplosionFX
     // false - материалов нет, пусть вызывающий покажет старый эффект.
     public static bool Spawn(Vector3 position, float scale = 1f)
     {
+        // Не создаём восемь систем частиц для событий за пределами экрана.
+        if(!CameraFollow.NearView(position)) return true;
         if(!Load()) return false;
 
         var root = new GameObject("Explosion FX");
@@ -41,7 +43,6 @@ public static class CarExplosionFX
 
         root.SetActive(true);
         Object.Destroy(root, 5f);
-        CameraFollow.Shake(position, 0.6f * scale);
         return true;
     }
 

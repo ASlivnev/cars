@@ -310,6 +310,7 @@ public class PrometeoCarController : MonoBehaviour
     // Update is called once per frame
     void Update()
     {
+      if(Time.timeScale == 0f) return;
 
       //CAR DATA
 
@@ -318,12 +319,13 @@ public class PrometeoCarController : MonoBehaviour
       // а не по rpm одного колеса. rpm отдельного WheelCollider’а скачет при проскальзывании
       // и отрыве от земли — из-за этого у тяжёлого грузовика спидометр и звук мотора
       // постоянно «сбрасывались» вниз.
-      carSpeed = Vector3.Dot(carRigidbody.linearVelocity, transform.forward) * 3.6f;
+      Vector3 localVelocity = transform.InverseTransformDirection(carRigidbody.linearVelocity);
+      carSpeed = localVelocity.z * 3.6f;
       SmoothSounds();
       // Save the local velocity of the car in the x axis. Used to know if the car is drifting.
-      localVelocityX = transform.InverseTransformDirection(carRigidbody.linearVelocity).x;
+      localVelocityX = localVelocity.x;
       // Save the local velocity of the car in the z axis. Used to know if the car is going forward or backwards.
-      localVelocityZ = transform.InverseTransformDirection(carRigidbody.linearVelocity).z;
+      localVelocityZ = localVelocity.z;
 
       // Плавное сглаживание значения для UI, чтобы цифры не дёргались.
       smoothedCarSpeed = Mathf.Lerp(smoothedCarSpeed, carSpeed, 12f * Time.deltaTime);
@@ -432,7 +434,7 @@ public class PrometeoCarController : MonoBehaviour
 
 
       // We call the method AnimateWheelMeshes() in order to match the wheel collider movements with the 3D meshes of the wheels.
-      AnimateWheelMeshes();
+      if(isPlayerControlled || CameraFollow.NearView(transform.position)) AnimateWheelMeshes();
 
     }
 
@@ -560,26 +562,22 @@ public class PrometeoCarController : MonoBehaviour
         Quaternion FLWRotation;
         Vector3 FLWPosition;
         frontLeftCollider.GetWorldPose(out FLWPosition, out FLWRotation);
-        frontLeftMesh.transform.position = FLWPosition;
-        frontLeftMesh.transform.rotation = FLWRotation;
+        frontLeftMesh.transform.SetPositionAndRotation(FLWPosition, FLWRotation);
 
         Quaternion FRWRotation;
         Vector3 FRWPosition;
         frontRightCollider.GetWorldPose(out FRWPosition, out FRWRotation);
-        frontRightMesh.transform.position = FRWPosition;
-        frontRightMesh.transform.rotation = FRWRotation;
+        frontRightMesh.transform.SetPositionAndRotation(FRWPosition, FRWRotation);
 
         Quaternion RLWRotation;
         Vector3 RLWPosition;
         rearLeftCollider.GetWorldPose(out RLWPosition, out RLWRotation);
-        rearLeftMesh.transform.position = RLWPosition;
-        rearLeftMesh.transform.rotation = RLWRotation;
+        rearLeftMesh.transform.SetPositionAndRotation(RLWPosition, RLWRotation);
 
         Quaternion RRWRotation;
         Vector3 RRWPosition;
         rearRightCollider.GetWorldPose(out RRWPosition, out RRWRotation);
-        rearRightMesh.transform.position = RRWPosition;
-        rearRightMesh.transform.rotation = RRWRotation;
+        rearRightMesh.transform.SetPositionAndRotation(RRWPosition, RRWRotation);
       }catch(Exception ex){
         Debug.LogWarning(ex);
       }

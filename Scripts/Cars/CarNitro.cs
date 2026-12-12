@@ -36,6 +36,7 @@ public class CarNitro : MonoBehaviour
 
     void Update()
     {
+        if(Time.timeScale == 0f) return;
         // Input.GetKey* - это глобальный опрос клавиатуры, не привязанный к конкретному объекту.
         // Этот же компонент включён и у противников (см. CarRole) - без проверки isPlayerControlled
         // нажатие Q игроком одновременно активировало бы нитро на всех машинах сразу. У противников

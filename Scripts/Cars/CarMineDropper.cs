@@ -45,6 +45,7 @@ public class CarMineDropper : MonoBehaviour
 
     void Update()
     {
+        if(Time.timeScale == 0f) return;
         if(!car.enabled) return;
 
         // Input.GetKey* - это глобальный опрос клавиатуры, не привязанный к конкретному объекту.

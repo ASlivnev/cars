@@ -51,6 +51,15 @@ ability.siren.title = SIREN
 ability.siren.description = SIREN — ENEMIES PANIC AND SCATTER; LIFESTEAL: HALF THE DAMAGE YOU DEAL HEALS YOU
 
 # --- HUD
+round.goal = Get the most kills before time runs out.
+round.tie = Tied? Fewer deaths wins.
+pause.title = PAUSED
+pause.resume = RESUME
+pause.stats = Kills: {0}     ·     Deaths: {1}
+pause.touch = Hold the arrows to steer. Tap a skill to use it.
+toast.streak = {0} IN A ROW  ·  {1} DESTROYED
+end.stats = Best kills per round: {0}   ·   This round’s top streak: {1}
+end.new_record = NEW RECORD: {0} KILLS   ·   TOP STREAK: {1}
 hud.controls_hint = ARROWS — DRIVE    SPACE — HANDBRAKE
 hud.kmh = KM/H
 hud.radar = RADAR

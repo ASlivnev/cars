@@ -56,6 +56,7 @@ public class CameraOcclusionHider : MonoBehaviour
 
     void LateUpdate()
     {
+        if(Time.deltaTime <= 0f) return;
         CollectOccluders();
 
         foreach(Renderer rend in occludingNow){

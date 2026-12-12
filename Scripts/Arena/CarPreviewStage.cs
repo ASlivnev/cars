@@ -19,6 +19,7 @@ public class CarPreviewStage : MonoBehaviour
     Camera previewCamera;
     Transform turntable;
     Transform model;
+    Material floorMat, rimMat;
     float yaw = 205f;
     float slide;        // смещение новой модели при пролистывании, плавно уходит в 0
     float manualUntil;  // пока игрок крутит мышью - автоповорот на паузе
@@ -34,7 +35,10 @@ public class CarPreviewStage : MonoBehaviour
 
     void Build(int width, int height)
     {
-        Texture = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32){ antiAliasing = 4, name = "Car Preview" };
+        var descriptor = new RenderTextureDescriptor(width, height, RenderTextureFormat.ARGB32, 24);
+        descriptor.msaaSamples = CrazyGamesBridge.IsMobileDevice ? 2 : 4;
+        descriptor.msaaSamples = SystemInfo.GetRenderTextureSupportedMSAASampleCount(descriptor);
+        Texture = new RenderTexture(descriptor){ name = "Car Preview" };
 
         var camGo = new GameObject("Preview Camera");
         camGo.transform.SetParent(transform, false);
@@ -58,8 +62,8 @@ public class CarPreviewStage : MonoBehaviour
         turntable.SetParent(transform, false);
 
         // Подиум: тёмный диск с оранжевым кантом.
-        Material floorMat = NewMaterial(new Color(0.12f, 0.12f, 0.14f), 0.35f);
-        Material rimMat = NewMaterial(new Color(1f, 0.55f, 0.12f), 0.6f);
+        floorMat = NewMaterial(new Color(0.12f, 0.12f, 0.14f), 0.35f);
+        rimMat = NewMaterial(new Color(1f, 0.55f, 0.12f), 0.6f);
         if(rimMat != null){
             rimMat.EnableKeyword("_EMISSION");
             rimMat.SetColor("_EmissionColor", new Color(1f, 0.42f, 0.06f) * 0.9f);
@@ -67,6 +71,15 @@ public class CarPreviewStage : MonoBehaviour
         // У цилиндра Unity высота 2 и радиус 0.5: верх пола - ровно на y = 0, кант чуть ниже и шире.
         Primitive(PrimitiveType.Cylinder, new Vector3(0f, -0.07f, 0f), new Vector3(7.4f, 0.04f, 7.4f), rimMat);
         Primitive(PrimitiveType.Cylinder, new Vector3(0f, -0.05f, 0f), new Vector3(7.1f, 0.05f, 7.1f), floorMat);
+
+        // Парные световые полосы на задней стене студии.
+        for(int side = -1; side <= 1; side += 2){
+            for(int i = 0; i < 3; i++){
+                float x = side * (3.65f + i * 0.42f);
+                Transform strip = Primitive(PrimitiveType.Cube, new Vector3(x, 1.6f, 4f), new Vector3(0.11f, 4.8f, 0.1f), rimMat);
+                strip.localRotation = Quaternion.Euler(0f, 0f, -side * 22f);
+            }
+        }
 
         // Свет студии - точечный, с ограниченной дальностью: на арену не попадает.
         Light("Key", new Vector3(-4f, 5f, -5f), new Color(1f, 0.95f, 0.88f), 60f, 16f);
@@ -84,7 +97,7 @@ public class CarPreviewStage : MonoBehaviour
         return mat;
     }
 
-    void Primitive(PrimitiveType type, Vector3 localPos, Vector3 scale, Material mat)
+    Transform Primitive(PrimitiveType type, Vector3 localPos, Vector3 scale, Material mat)
     {
         GameObject go = GameObject.CreatePrimitive(type);
         Destroy(go.GetComponent<Collider>());
@@ -93,6 +106,7 @@ public class CarPreviewStage : MonoBehaviour
         go.transform.localPosition = localPos;
         go.transform.localScale = scale;
         if(mat != null) go.GetComponent<Renderer>().sharedMaterial = mat;
+        return go.transform;
     }
 
     void Light(string lightName, Vector3 localPos, Color color, float intensity, float range)
@@ -208,6 +222,8 @@ public class CarPreviewStage : MonoBehaviour
 
     void OnDestroy()
     {
+        if(floorMat != null) Destroy(floorMat);
+        if(rimMat != null) Destroy(rimMat);
         if(Texture != null){
             if(previewCamera != null) previewCamera.targetTexture = null;
             Texture.Release();

@@ -56,6 +56,7 @@ public class CarJumpBooster : MonoBehaviour
 
     void Update()
     {
+        if(Time.timeScale == 0f) return;
         // Input.GetKey* - это глобальный опрос клавиатуры, не привязанный к конкретному объекту.
         // Этот же компонент может быть включён и у противников (см. CarRole) - без проверки
         // isPlayerControlled нажатие R игроком одновременно подбрасывало бы все машины сразу.

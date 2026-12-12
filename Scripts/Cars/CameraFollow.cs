@@ -1,7 +1,7 @@
-﻿using System.Collections;
-using System.Collections.Generic;
-using UnityEngine;
+﻿using UnityEngine;
 
+// До меток HUD и проверки зданий, но после интерполяции физики Unity.
+[DefaultExecutionOrder(-100)]
 public class CameraFollow : MonoBehaviour {
 
 	[Tooltip("Машина, за которой следит камера. Если не назначить вручную - камера сама найдёт машину игрока среди PrometeoCarController.AllCars (первую, у которой CarRole.isPlayer == true)")]
@@ -9,10 +9,8 @@ public class CameraFollow : MonoBehaviour {
 	public PrometeoCarController carController;
 	[Tooltip("Смещение камеры от машины в мировых осях (не поворачивается вместе с машиной). Раньше вместо этого поля бралась разница между стартовой позицией камеры В СЦЕНЕ и стартовой позицией машины - это работало только 'случайно', если камеру заранее вручную поставили рядом именно с той машиной, которая окажется игроком. Для любой другой машины (другой префаб, другая точка спавна) смещение получалось совершенно не тем и камера улетала далеко")]
 	public Vector3 offset = new Vector3(0f, 5f, -10f);
-	[Range(1, 10)]
-	public float followSpeed = 2;
-	[Range(1, 10)]
-	public float lookSpeed = 5;
+	[Tooltip("Сглаживание высоты камеры на кочках и трамплинах")]
+	[Range(1, 10)] public float lookSpeed = 5;
 
 	[Header("FOV в зависимости от скорости")]
 	public float minFOV = 20f;  // FOV, когда машина стоит или едет медленнее speedThreshold
@@ -22,25 +20,46 @@ public class CameraFollow : MonoBehaviour {
 
 	Camera cam;
 
-	// Встряска от взрывов (CarExplosionFX): сила падает с расстоянием до камеры. Смещение
-	// накладывается в LateUpdate и снимается перед FixedUpdate - на слежение за машиной не влияет.
 	static CameraFollow active;
-	float shake;
-	Vector3 shakeApplied;
+	float height;
 
-	public static void Shake(Vector3 source, float strength){
-		if(active == null) return;
-		float distance = Vector3.Distance(active.transform.position, source);
-		active.shake = Mathf.Max(active.shake, strength * Mathf.Clamp01(1f - distance / 45f));
+	// Запас по краям: анимация уже работает, когда объект въезжает в кадр.
+	public static bool NearView(Vector3 position){
+		if(active == null || active.cam == null) return true;
+		if(active.cam.cullingMask == 0) return false;
+		Vector3 p = active.cam.WorldToViewportPoint(position);
+		return p.z > 0f && p.x > -0.2f && p.x < 1.2f && p.y > -0.2f && p.y < 1.2f;
 	}
 
 	void OnEnable(){ active = this; }
+	void OnDisable(){ if(active == this) active = null; }
+
+	public void Focus(PrometeoCarController target){
+		carController = target;
+		carTransform = target.transform;
+		// Физика идёт с частотой 50 Гц. Кузов и камера должны видеть одну
+		// и ту же промежуточную позу, в том числе после смены машины.
+		if(target.TryGetComponent(out Rigidbody body)) body.interpolation = RigidbodyInterpolation.Interpolate;
+		height = carTransform.position.y;
+		transform.SetPositionAndRotation(carTransform.position + offset, Quaternion.LookRotation(-offset, Vector3.up));
+		if(cam != null) cam.fieldOfView = AspectAdjusted(minFOV);
+	}
 
 	void LateUpdate(){
-		transform.position -= shakeApplied;
-		shake = Mathf.MoveTowards(shake, 0f, Time.deltaTime * 1.5f);
-		shakeApplied = shake > 0f ? Random.insideUnitSphere * shake : Vector3.zero;
-		transform.position += shakeApplied;
+		float dt = Time.deltaTime;
+		if(dt <= 0f || carTransform == null) return;
+		// По горизонтали следуем без запаздывания и доворота: при разгоне,
+		// заносе и торможении машина не плавает относительно центра экрана.
+		Vector3 focus = carTransform.position;
+		height = Mathf.Lerp(height, focus.y, 1f - Mathf.Exp(-lookSpeed * dt));
+		focus.y = height;
+		transform.position = focus + offset;
+
+		if(cam != null && carController != null){
+			float speed = Mathf.InverseLerp(speedThreshold, speedThreshold + 45f, Mathf.Abs(carController.carSpeed));
+			float targetFOV = AspectAdjusted(Mathf.SmoothStep(minFOV, maxFOV, speed));
+			cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetFOV, 1f - Mathf.Exp(-fovSmooth * dt));
+		}
 	}
 
 	// minFOV/maxFOV - вертикальный угол для экрана 16:9. В окне уже (телефон вертикально, узкое окно)
@@ -72,10 +91,11 @@ public class CameraFollow : MonoBehaviour {
 			return;
 		}
 
-		// Ставим камеру на нужное место сразу, а не даём ей долетать через Lerp в FixedUpdate -
-		// иначе при спавне на другой машине (в другой точке сцены) был бы заметный "прилёт"
-		// камеры издалека в первые кадры.
-		transform.position = carTransform.position + offset;
+		if(carController != null && ArenaRound.Instance == null) Focus(carController);
+		else{
+			height = carTransform.position.y;
+			transform.SetPositionAndRotation(carTransform.position + offset, Quaternion.LookRotation(-offset, Vector3.up));
+		}
 	}
 
 	// Ищет машину игрока среди всех зарегистрированных машин на сцене - это первая, у которой
@@ -93,31 +113,6 @@ public class CameraFollow : MonoBehaviour {
 			carController = candidate;
 			return;
 		}
-	}
-
-	void FixedUpdate()
-	{
-		// Машина могла быть уничтожена (CarHealth.Die() делает Destroy(gameObject)) -
-		// без этой проверки камера падает с MissingReferenceException.
-		transform.position -= shakeApplied;
-		shakeApplied = Vector3.zero;
-		if(carTransform == null) return;
-
-		//Look at car
-		Vector3 _lookDirection = (new Vector3(carTransform.position.x, carTransform.position.y, carTransform.position.z)) - transform.position;
-		Quaternion _rot = Quaternion.LookRotation(_lookDirection, Vector3.up);
-		transform.rotation = Quaternion.Lerp(transform.rotation, _rot, lookSpeed * Time.deltaTime);
-
-		//Move to car
-		Vector3 _targetPos = carTransform.position + offset;
-		transform.position = Vector3.Lerp(transform.position, _targetPos, followSpeed * Time.deltaTime);
-
-		//FOV in function of speed
-		if(cam != null && carController != null){
-			float targetFOV = AspectAdjusted(Mathf.Abs(carController.carSpeed) >= speedThreshold ? maxFOV : minFOV);
-			cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetFOV, fovSmooth * Time.deltaTime);
-		}
-
 	}
 
 }

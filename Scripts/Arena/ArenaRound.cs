@@ -42,6 +42,23 @@ public class ArenaRound : MonoBehaviour
 
     public float TimeLeft { get; private set; }
     public bool IsOver { get; private set; }
+    public bool Paused { get; private set; }
+
+    // Включая разбитые машины, временно отсутствующие в AllCars.
+    public IEnumerable<PrometeoCarController> Participants
+    {
+        get { foreach(Entry e in entries) yield return e.car; }
+    }
+
+    public void SetPaused(bool paused)
+    {
+        if(Paused == paused || AwaitingPlayerSelection || IsOver || CrazyGamesBridge.AdInProgress) return;
+        Paused = paused;
+        TouchControls.ResetAll();
+        Time.timeScale = paused ? 0f : 1f;
+        AudioListener.pause = paused;
+        if(paused) CrazyGamesBridge.SetGameplay(false);
+    }
     // Раунд ещё не начался: игра на паузе, ArenaHUD показывает выбор машины.
     public bool AwaitingPlayerSelection { get; private set; }
 
@@ -125,7 +142,7 @@ public class ArenaRound : MonoBehaviour
     {
         CarHealth.AnyDied -= OnAnyDied;
         CrazyGamesBridge.SetGameplay(false);
-        if(AwaitingPlayerSelection){
+        if(AwaitingPlayerSelection || Paused){
             Time.timeScale = 1f;
             AudioListener.pause = false;
         }
@@ -189,12 +206,7 @@ public class ArenaRound : MonoBehaviour
         }
 
         CameraFollow follow = FindAnyObjectByType<CameraFollow>();
-        if(follow != null){
-            follow.carTransform = selected.transform;
-            follow.carController = selected;
-            follow.transform.position = selected.transform.position + follow.offset;
-            follow.transform.rotation = Quaternion.LookRotation(selected.transform.position - follow.transform.position, Vector3.up);
-        }
+        if(follow != null) follow.Focus(selected);
 
         AwaitingPlayerSelection = false;
         Time.timeScale = 1f;
@@ -204,7 +216,7 @@ public class ArenaRound : MonoBehaviour
 
     void Update()
     {
-        if(IsOver || AwaitingPlayerSelection) return;
+        if(IsOver || AwaitingPlayerSelection || Paused) return;
 
         TimeLeft -= Time.deltaTime;
         if(TimeLeft <= 0f){
@@ -216,7 +228,6 @@ public class ArenaRound : MonoBehaviour
         foreach(Entry e in entries){
             if(e.respawnTimer < 0f){
                 if(e.health != null && e.health.isDead){
-                    e.deaths++;
                     e.respawnTimer = respawnDelay;
                 }
                 continue;
@@ -298,7 +309,12 @@ public class ArenaRound : MonoBehaviour
     // Трофей: игрок уничтожил чужую машину.
     void OnAnyDied(CarHealth victim, CarHealth killer)
     {
-        if(IsOver || victim == null || killer == null) return;
+        if(IsOver || victim == null) return;
+        // Учитываем гибель сразу, даже в последнем физическом кадре матча.
+        foreach(Entry e in entries){
+            if(e.health == victim){ e.deaths++; break; }
+        }
+        if(killer == null) return;
         Entry player = PlayerEntry;
         if(player == null || killer != player.health || victim == player.health) return;
         if(!Garage.TryAddTrophy(victim.gameObject.name)) return;
@@ -343,10 +359,7 @@ public class ArenaRound : MonoBehaviour
 
         if(e.isPlayer){
             CameraFollow follow = FindAnyObjectByType<CameraFollow>();
-            if(follow != null){
-                follow.carTransform = spawned.transform;
-                follow.carController = e.car;
-            }
+            if(follow != null) follow.Focus(e.car);
         }
 
         // При пересадке игрока (RespawnPlayer) HUD перестраивается целиком по PlayerSwitched.
@@ -357,20 +370,26 @@ public class ArenaRound : MonoBehaviour
     {
         if(spawnPoints.Length == 0) return Vector3.zero;
 
-        var free = new List<Vector3>();
+        int free = 0;
+        float safest = -1f;
+        Vector3 selected = spawnPoints[0];
+        float minSqr = minDistanceToOtherCars * minDistanceToOtherCars;
         foreach(Vector3 p in spawnPoints){
-            bool occupied = false;
+            float nearest = float.PositiveInfinity;
             foreach(PrometeoCarController car in PrometeoCarController.AllCars){
                 if(car == null) continue;
                 Vector3 d = car.transform.position - p;
                 d.y = 0f;
-                if(d.magnitude < minDistanceToOtherCars){ occupied = true; break; }
+                nearest = Mathf.Min(nearest, d.sqrMagnitude);
             }
-            if(!occupied) free.Add(p);
+            if(nearest >= minSqr){
+                if(Random.Range(0, ++free) == 0) selected = p;
+            }else if(free == 0 && nearest > safest){
+                safest = nearest;
+                selected = p;
+            }
         }
-
-        List<Vector3> pool = free.Count > 0 ? free : new List<Vector3>(spawnPoints);
-        return pool[Random.Range(0, pool.Count)];
+        return selected;
     }
 
     // Конец раунда: машины глушатся и тормозят, боты выключаются, возрождений больше нет.
@@ -415,7 +434,12 @@ public class ArenaRound : MonoBehaviour
         foreach(Entry e in entries){
             list.Add(new Standing{ name = e.name, frags = FragBoard.GetFrags(e.name), deaths = e.deaths, isPlayer = e.isPlayer });
         }
-        list.Sort((a, b) => a.frags != b.frags ? b.frags.CompareTo(a.frags) : a.deaths.CompareTo(b.deaths));
+        list.Sort((a, b) => {
+            if(a.frags != b.frags) return b.frags.CompareTo(a.frags);
+            if(a.deaths != b.deaths) return a.deaths.CompareTo(b.deaths);
+            // Как в HUD: при полном равенстве игрок первый в группе.
+            return b.isPlayer.CompareTo(a.isPlayer);
+        });
         return list;
     }
 }

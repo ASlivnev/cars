@@ -50,7 +50,6 @@ public class ArenaHUD : MonoBehaviour
         public TMP_Text rowDeaths;
         public TMP_Text rowRank;
         public CanvasGroup rowGroup;
-        public bool wasDead;
     }
 
     class WeaponSlot
@@ -121,7 +120,16 @@ public class ArenaHUD : MonoBehaviour
     RectTransform toastRoot;
     RectTransform markersRoot;
     TMP_Text playerFragsText;
-    int lastPlayerFrags;
+    int streak, bestStreak;
+    RectTransform pauseButton;
+    GameObject pauseScreen;
+    TMP_Text pauseStats;
+    Image damageFlash;
+    static Sprite vignette;
+    static Sprite studioBackdrop;
+    float nextStatusUpdate;
+    int arenaMask;
+    bool arenaHidden;
     TMP_Text playerRankText, scoreDots;
     RectTransform weaponsBar, touchRoot;
 
@@ -173,6 +181,8 @@ public class ArenaHUD : MonoBehaviour
         gameManager = FindAnyObjectByType<GameManager>();
 
         ArenaPickup.PickedUp += OnPickedUp;
+        CarHealth.AnyDied += OnCarDied;
+        CarHealth.AnyDamaged += OnCarDamaged;
         ArenaRound.CarRespawned += OnCarRespawned;
         ArenaRound.RoundEnded += OnRoundEnded;
         ArenaRound.PlayerSelected += OnPlayerSelected;
@@ -199,7 +209,10 @@ public class ArenaHUD : MonoBehaviour
 
     void OnDestroy()
     {
+        RestoreArena();
         ArenaPickup.PickedUp -= OnPickedUp;
+        CarHealth.AnyDied -= OnCarDied;
+        CarHealth.AnyDamaged -= OnCarDamaged;
         ArenaRound.CarRespawned -= OnCarRespawned;
         ArenaRound.RoundEnded -= OnRoundEnded;
         ArenaRound.PlayerSelected -= OnPlayerSelected;
@@ -229,10 +242,12 @@ public class ArenaHUD : MonoBehaviour
     {
         CloseSelectionScreen();
         BuildPlayerUI(selected);
+        ShowToast(Loc.T("round.goal"), AccentColor);
     }
 
     void CloseSelectionScreen()
     {
+        RestoreArena();
         if(selectionScreen != null) Destroy(selectionScreen);
         selectionScreen = null;
         if(previewStage != null) Destroy(previewStage.gameObject);
@@ -271,7 +286,9 @@ public class ArenaHUD : MonoBehaviour
     void BuildPlayerUI(PrometeoCarController selected)
     {
         int colorIndex = 0;
-        foreach(PrometeoCarController car in PrometeoCarController.AllCars){
+        IEnumerable<PrometeoCarController> cars = ArenaRound.Instance != null
+            ? ArenaRound.Instance.Participants : PrometeoCarController.AllCars;
+        foreach(PrometeoCarController car in cars){
             if(car == null) continue;
             CarRole role = car.GetComponent<CarRole>();
             bool isPlayer = selected != null ? car == selected : role != null && role.isPlayer;
@@ -392,6 +409,35 @@ public class ArenaHUD : MonoBehaviour
         BuildSelectionScreen();
     }
 
+    void RestoreArena()
+    {
+        if(arenaHidden && cam != null) cam.cullingMask = arenaMask;
+        arenaHidden = false;
+    }
+
+    static Sprite StudioBackdrop()
+    {
+        if(studioBackdrop != null) return studioBackdrop;
+        const int size = 256;
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false){ wrapMode = TextureWrapMode.Clamp };
+        var pixels = new Color32[size * size];
+        for(int y = 0; y < size; y++){
+            for(int x = 0; x < size; x++){
+                float u = Mathf.Abs(x - 127.5f) / 128f;
+                float v = y / 255f;
+                float glow = Mathf.Clamp01(1f - u * u - 2f * (v - 0.68f) * (v - 0.68f));
+                Color c = Color.Lerp(new Color(0.018f, 0.025f, 0.042f), new Color(0.11f, 0.16f, 0.22f), glow);
+                float diagonal = u - v * 0.35f;
+                if(diagonal > 0.44f && diagonal < 0.65f) c += AccentColor * (0.09f * Mathf.Sin((diagonal - 0.44f) * 15f));
+                pixels[y * size + x] = c;
+            }
+        }
+        tex.SetPixels32(pixels);
+        tex.Apply(false, true);
+        studioBackdrop = Sprite.Create(tex, new Rect(0, 0, size, size), Vector2.one * 0.5f, 100, 0, SpriteMeshType.FullRect);
+        return studioBackdrop;
+    }
+
     void BuildSelectionScreen()
     {
         // Модели - с нетронутых шаблонов возрождения (живые машины бывают помяты и разбиты).
@@ -429,7 +475,7 @@ public class ArenaHUD : MonoBehaviour
         CloseLoadingCover();
 
         // Затемнение ловит клики, чтобы они не уходили в HUD под ним.
-        Image dim = Img("Dim", selectionCanvasRect, null, new Color(0.02f, 0.025f, 0.035f, 1f));
+        Image dim = Img("Dim", selectionCanvasRect, StudioBackdrop(), Color.white);
         dim.raycastTarget = true;
         Stretch(dim.rectTransform);
 
@@ -450,7 +496,14 @@ public class ArenaHUD : MonoBehaviour
         // Окно с моделью.
         float viewW = L.viewW, viewH = L.viewH, viewY = L.viewY;
         // Текстура - в пропорциях окна, иначе модель растягивается.
-        previewStage = CarPreviewStage.Create(Mathf.RoundToInt(viewW * 1.5f), Mathf.RoundToInt(viewH * 1.5f));
+        float resolution = Mathf.Clamp(Screen.width / L.size.x, 0.75f, touchMode ? 1f : 1.5f);
+        previewStage = CarPreviewStage.Create(Mathf.RoundToInt(viewW * resolution), Mathf.RoundToInt(viewH * resolution));
+        // За непрозрачным меню не рисуем город второй камерой.
+        if(!arenaHidden && cam != null){
+            arenaMask = cam.cullingMask;
+            cam.cullingMask = 0;
+            arenaHidden = true;
+        }
         RectTransform frame = Panel("Preview Frame", root, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, viewY), new Vector2(viewW + 12f, viewH + 12f));
         RawImage view = new GameObject("Preview", typeof(RectTransform)).AddComponent<RawImage>();
         view.rectTransform.SetParent(frame, false);
@@ -591,6 +644,7 @@ public class ArenaHUD : MonoBehaviour
     // Доступность выбранной в слайдере машины: подпись, замок, кнопки "В БОЙ" и рекламы.
     void UpdateSelectionStatus()
     {
+        nextStatusUpdate = Time.unscaledTime + 0.2f;
         if(selectionCars.Count == 0 || selectionStatus == null) return;
         string car = selectionCars[selectionIndex].name;
         Garage.Status status = Garage.StatusOf(car);
@@ -763,7 +817,7 @@ public class ArenaHUD : MonoBehaviour
             CloseSelectionScreen();
             return;
         }
-        UpdateSelectionStatus();
+        if(Time.unscaledTime >= nextStatusUpdate) UpdateSelectionStatus();
         if(Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.D)) ShowSelected(+1);
         if(Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.A)) ShowSelected(-1);
         if(Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Space)){
@@ -774,7 +828,10 @@ public class ArenaHUD : MonoBehaviour
         FitSelectionContent();
         float dt = Time.unscaledDeltaTime;
         float k = 1f - Mathf.Exp(-dt * 10f);
-        foreach(StatBar bar in new[]{ healthStat, speedStat, massStat }){
+        AnimateStat(healthStat);
+        AnimateStat(speedStat);
+        AnimateStat(massStat);
+        void AnimateStat(StatBar bar){
             float x = Mathf.Lerp(bar.fill.anchorMax.x, Mathf.Clamp01(bar.shown), k);
             bar.fill.anchorMax = new Vector2(x, 1f);
         }
@@ -813,9 +870,11 @@ public class ArenaHUD : MonoBehaviour
         scaler.matchWidthOrHeight = 0.5f;
         var root = (RectTransform)go.transform;
 
-        Stretch(Img("Background", root, null, new Color(0.02f, 0.025f, 0.035f, 1f)).rectTransform);
+        Stretch(Img("Background", root, StudioBackdrop(), Color.white).rectTransform);
         TMP_Text title = Txt("Title", root, "WRECKMAGEDDON", 120, AccentColor, TextAlignmentOptions.Center, numberFontAsset);
-        Place(title.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 60f), new Vector2(1600f, 160f));
+        Place(title.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 60f), new Vector2(-60f, 160f));
+        title.rectTransform.anchorMin = new Vector2(0f, 0.5f);
+        title.rectTransform.anchorMax = new Vector2(1f, 0.5f);
         title.characterSpacing = 10f;
         title.enableAutoSizing = true;
         title.fontSizeMin = 40f;
@@ -954,11 +1013,8 @@ public class ArenaHUD : MonoBehaviour
         // Окно шире эталона - масштаб по высоте, уже - по ширине: ничего не уезжает за край и
         // панели по углам не наезжают друг на друга.
         float match = aspect >= reference.x / reference.y ? 1f : 0f;
-        foreach(CanvasScaler scaler in new[]{ hudScaler, muteScaler }){
-            if(scaler == null) continue;
-            scaler.referenceResolution = reference;
-            scaler.matchWidthOrHeight = match;
-        }
+        hudScaler.referenceResolution = muteScaler.referenceResolution = reference;
+        hudScaler.matchWidthOrHeight = muteScaler.matchWidthOrHeight = match;
         if(!layoutApplied || portrait != layoutPortrait || Screen.safeArea != lastSafeArea){
             layoutPortrait = portrait;
             layoutApplied = true;
@@ -1020,6 +1076,7 @@ public class ArenaHUD : MonoBehaviour
             Put(timer, top, new Vector2(0f, -16f), 0.8f);
             Put(radarRoot, topRight, new Vector2(-16f, -16f), 0.72f);
             Put(muteButton, topRight, new Vector2(-200f, -20f));
+            Put(pauseButton, topRight, new Vector2(-200f, -104f));
             Put(health, top, new Vector2(0f, -116f), 0.7f);
             Put(speedo, topRight, new Vector2(-16f, -200f), 0.55f);
             Put(rentText, top, new Vector2(0f, -196f));
@@ -1033,6 +1090,7 @@ public class ArenaHUD : MonoBehaviour
             Put(timer, top, new Vector2(0f, -24f));
             Put(radarRoot, topRight, new Vector2(-30f, -30f));
             Put(muteButton, topRight, new Vector2(-290f, -30f));
+            Put(pauseButton, topRight, new Vector2(-376f, -30f));
             if(touchMode){
                 Put(health, top, new Vector2(0f, -110f), 0.75f);
                 Put(speedo, topRight, new Vector2(-60f, -290f), 0.6f);
@@ -1197,6 +1255,16 @@ public class ArenaHUD : MonoBehaviour
         canvasGo.AddComponent<GraphicRaycaster>();
         canvasRect = (RectTransform)canvasGo.transform;
 
+        if(vignette == null){
+            vignette = MakeSprite(128, (x, y) => {
+                float edge = Mathf.Max(Mathf.Abs(x - 64f), Mathf.Abs(y - 64f)) / 64f;
+                return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.68f, 1f, edge));
+            }, Vector4.zero);
+        }
+        damageFlash = Img("Damage", canvasRect, vignette, Color.clear);
+        Stretch(damageFlash.rectTransform);
+        damageFlash.enabled = false;
+
         // Метки над врагами - самым нижним слоем, чтобы не перекрывать панели.
         markersRoot = NewRect("Enemy Markers", canvasRect, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
 
@@ -1360,6 +1428,8 @@ public class ArenaHUD : MonoBehaviour
 
     void BuildScoreboard()
     {
+        scoreDirty = true;
+        nextRadarUpdate = 0f;
         const float rowHeight = 32f;
         float height = 64f + rowHeight * (ScoreboardTop + 2) + 10f;
         scoreboard = Panel("Scoreboard", canvasRect, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(30f, -30f), new Vector2(430f, height));
@@ -1573,6 +1643,13 @@ public class ArenaHUD : MonoBehaviour
                 return;
             }
         }
+        ArenaRound round = ArenaRound.Instance;
+        if(round != null && round.IsOver){
+            UpdateRound();
+            return;
+        }
+        if(round != null && (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.P))) TogglePause();
+        if(round != null && round.Paused) return;
         if(cam == null) cam = Camera.main;
         if(pendingSwitch != null){
             PrometeoCarController newCar = pendingSwitch;
@@ -1583,17 +1660,78 @@ public class ArenaHUD : MonoBehaviour
         UpdateHealth();
         UpdateSpeed();
         UpdateWeapons();
-        UpdateEnemies();
         SortScoreboard();
         UpdateToasts();
         UpdateEndScreens();
         UpdateRound();
         UpdateTrophyBanner();
         UpdateRentAndAfk();
+    }
+
+    void LateUpdate()
+    {
+        if(Time.deltaTime <= 0f || selectionScreen != null || leaderboardScreen != null || playerCar == null) return;
+        UpdateEnemies();
         UpdatePlayerRing();
     }
 
     // ------------------------------------------------------------------ раунд (ArenaRound)
+
+    void BuildPause()
+    {
+        Vector2 center = Vector2.one * 0.5f;
+        Image icon = Img("Pause", canvasRect, CircleSprite(), PanelColor);
+        pauseButton = icon.rectTransform;
+        pauseButton.sizeDelta = new Vector2(72f, 72f);
+        icon.raycastTarget = true;
+        Button button = icon.gameObject.AddComponent<Button>();
+        button.targetGraphic = icon;
+        button.onClick.AddListener(TogglePause);
+        for(int i = -1; i <= 1; i += 2){
+            Image bar = Img("Bar", pauseButton, null, Color.white);
+            Place(bar.rectTransform, center, center, new Vector2(i * 8f, 0f), new Vector2(9f, 30f));
+        }
+
+        Image dim = Img("Pause Overlay", canvasRect, null, new Color(0.01f, 0.02f, 0.04f, 0.82f));
+        Stretch(dim.rectTransform);
+        dim.raycastTarget = true;
+        pauseScreen = dim.gameObject;
+        RectTransform card = Panel("Card", dim.rectTransform, center, center, Vector2.zero, new Vector2(820f, 480f));
+        TMP_Text Line(string key, float y, int size, Color color){
+            TMP_Text text = Txt(key, card, Loc.T(key), size, color, TextAlignmentOptions.Center);
+            Place(text.rectTransform, center, center, new Vector2(0f, y), new Vector2(760f, size + 24f));
+            text.enableAutoSizing = true;
+            text.fontSizeMin = 16f;
+            text.fontSizeMax = size;
+            return text;
+        }
+        Line("pause.title", 162f, 54, AccentColor).fontStyle = FontStyles.Bold;
+        pauseStats = Line("hud.round", 95f, 27, Color.white);
+        Line("round.goal", 22f, 28, Color.white);
+        Line("round.tie", -20f, 22, DimTextColor);
+        Line(touchMode ? "pause.touch" : "hud.controls_hint", -78f, 21, Color.white);
+        TextButton(card, "Resume", Loc.T("pause.resume"), AccentColor, new Vector2(0f, -164f),
+            new Vector2(430f, 82f), 30, TogglePause, out _);
+        pauseScreen.SetActive(false);
+    }
+
+    void TogglePause()
+    {
+        ArenaRound round = ArenaRound.Instance;
+        if(round == null || round.IsOver || selectionScreen != null || pauseScreen == null || CrazyGamesBridge.AdInProgress) return;
+        round.SetPaused(!round.Paused);
+        EventSystem.current?.SetSelectedGameObject(null);
+        pauseScreen.SetActive(round.Paused);
+        if(!round.Paused) return;
+        pauseScreen.transform.SetAsLastSibling();
+        if(playerCar != null) pauseStats.text = Loc.F("pause.stats", FragBoard.GetFrags(playerCar.name), round.DeathsOf(playerCar.name));
+    }
+
+    void OnApplicationFocus(bool focused)
+    {
+        ArenaRound round = ArenaRound.Instance;
+        if(!focused && round != null && !round.Paused && !round.AwaitingPlayerSelection) TogglePause();
+    }
 
     void BuildRoundUI()
     {
@@ -1659,6 +1797,7 @@ public class ArenaHUD : MonoBehaviour
         afkText.gameObject.SetActive(false);
 
         BuildTrophyBanner();
+        BuildPause();
 
         // Сообщения сдвигаем под таймер и время машины.
         toastRoot.anchoredPosition = new Vector2(0f, -140f);
@@ -1798,9 +1937,15 @@ public class ArenaHUD : MonoBehaviour
         go.transform.SetParent(parent, false);
         go.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
         LineRenderer line = go.AddComponent<LineRenderer>();
-        line.useWorldSpace = true;
+        line.useWorldSpace = false;
         line.loop = true;
         line.positionCount = 64;
+        var points = new Vector3[line.positionCount];
+        for(int i = 0; i < points.Length; i++){
+            float a = i * Mathf.PI * 2f / points.Length;
+            points[i] = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f);
+        }
+        line.SetPositions(points);
         line.widthMultiplier = width;
         line.sharedMaterial = ringMaterial;
         line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -1811,10 +1956,8 @@ public class ArenaHUD : MonoBehaviour
 
     static void SetRing(LineRenderer ring, Vector3 center, float y, float radius, Color color)
     {
-        for(int i = 0; i < ring.positionCount; i++){
-            float a = i * Mathf.PI * 2f / ring.positionCount;
-            ring.SetPosition(i, new Vector3(center.x + Mathf.Cos(a) * radius, y, center.z + Mathf.Sin(a) * radius));
-        }
+        ring.transform.position = new Vector3(center.x, y, center.z);
+        ring.transform.localScale = Vector3.one * radius;
         ring.startColor = ring.endColor = color;
     }
 
@@ -1903,7 +2046,6 @@ public class ArenaHUD : MonoBehaviour
             if(e.car == oldCar || e.carName == newCar.name){
                 e.car = newCar;
                 e.health = newCar.GetComponent<CarHealth>();
-                e.wasDead = false;
                 return;
             }
         }
@@ -1914,6 +2056,7 @@ public class ArenaHUD : MonoBehaviour
     {
         ArenaRound round = ArenaRound.Instance;
         if(round == null || leaderboardScreen != null) return;
+        if(playerRing != null) playerRing.transform.parent.gameObject.SetActive(false);
 
         List<ArenaRound.Standing> standings = round.GetStandings();
         int playerPlace = standings.FindIndex(s => s.isPlayer) + 1;
@@ -1941,7 +2084,17 @@ public class ArenaHUD : MonoBehaviour
         TMP_Text title = Txt("Title", card, won ? Loc.T("end.victory") : Loc.F("end.place", playerPlace), 110, titleColor, TextAlignmentOptions.Center, numberFontAsset);
         Place(title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -24f), new Vector2(700f, 130f));
         title.characterSpacing = 8f;
-        TMP_Text subtitle = Txt("Subtitle", card, Loc.T("end.round_over"), 22, DimTextColor, TextAlignmentOptions.Center);
+        int kills = playerPlace > 0 ? standings[playerPlace - 1].frags : 0;
+        const string recordKey = "arena.bestKills.v1";
+        int record = 0;
+        int.TryParse(CrazyGamesBridge.GetString(recordKey, "0"), out record);
+        bool newRecord = kills > record;
+        if(newRecord){
+            record = kills;
+            CrazyGamesBridge.SetString(recordKey, record.ToString());
+        }
+        string summary = Loc.F(newRecord ? "end.new_record" : "end.stats", record, bestStreak);
+        TMP_Text subtitle = Txt("Subtitle", card, summary, 22, newRecord ? AccentColor : Color.white, TextAlignmentOptions.Center);
         Place(subtitle.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -156f), new Vector2(700f, 30f));
 
         TMP_Text fragsHeader = Txt("Frags Header", card, Loc.T("hud.frags"), 13, DimTextColor, TextAlignmentOptions.Right);
@@ -2005,6 +2158,12 @@ public class ArenaHUD : MonoBehaviour
     {
         if(playerHealth == null) return;
         float ratio = Mathf.Clamp01(playerHealth.currentHealth / playerHealth.maxHealth);
+        if(damageFlash.enabled){
+            Color tint = damageFlash.color;
+            tint.a = Mathf.MoveTowards(tint.a, 0f, Time.deltaTime * 1.3f);
+            damageFlash.color = tint;
+            damageFlash.enabled = tint.a > 0f;
+        }
 
         healthFill.anchorMax = new Vector2(ratio, 1f);
         healthFillImage.color = ratio > 0.5f
@@ -2087,18 +2246,28 @@ public class ArenaHUD : MonoBehaviour
 
     // Строки таблицы плавно переезжают на свои места: больше фрагов - выше, при равенстве - меньше
     // смертей (как и в итоговой таблице ArenaRound.GetStandings).
-    void SortScoreboard()
+    bool scoreDirty;
+    int playerIndex;
+    float nextRadarUpdate;
+
+    void RefreshScores()
     {
-        if(scoreboard == null) return;
         ArenaRound round = ArenaRound.Instance;
 
         scoreOrder.Clear();
         if(playerRow != null && playerCar != null){
-            scoreOrder.Add((playerRow, playerRankText, FragBoard.GetFrags(playerCar.name), round != null ? round.DeathsOf(playerCar.name) : 0));
+            string carName = playerCar.name;
+            int frags = FragBoard.GetFrags(carName), deaths = round != null ? round.DeathsOf(carName) : 0;
+            scoreOrder.Add((playerRow, playerRankText, frags, deaths));
+            playerFragsText.SetText("{0}", frags);
+            playerDeathsText.SetText("{0}", deaths);
         }
         foreach(EnemyEntry e in enemies){
             if(e.row == null) continue;
-            scoreOrder.Add((e.row, e.rowRank, FragBoard.GetFrags(e.carName), round != null ? round.DeathsOf(e.carName) : 0));
+            int frags = FragBoard.GetFrags(e.carName), deaths = round != null ? round.DeathsOf(e.carName) : 0;
+            scoreOrder.Add((e.row, e.rowRank, frags, deaths));
+            e.rowFrags.SetText("{0}", frags);
+            e.rowDeaths.SetText("{0}", deaths);
         }
         // Сортировка устойчивая (вставками), чтобы строки с равным счётом не прыгали между кадрами.
         for(int i = 1; i < scoreOrder.Count; i++){
@@ -2111,8 +2280,18 @@ public class ArenaHUD : MonoBehaviour
             scoreOrder[j + 1] = item;
         }
 
+        playerIndex = scoreOrder.FindIndex(s => s.row == playerRow);
+        for(int i = 0; i < scoreOrder.Count; i++){
+            if(scoreOrder[i].rank != null) scoreOrder[i].rank.SetText("{0}", i + 1);
+        }
+        scoreDirty = false;
+    }
+
+    void SortScoreboard()
+    {
+        if(scoreboard == null) return;
+        if(scoreDirty) RefreshScores();
         const float rowHeight = 32f;
-        int playerIndex = scoreOrder.FindIndex(s => s.row == playerRow);
         bool playerBelowTop = playerIndex >= ScoreboardTop;
         for(int i = 0; i < scoreOrder.Count; i++){
             RectTransform row = scoreOrder[i].row;
@@ -2129,7 +2308,6 @@ public class ArenaHUD : MonoBehaviour
             }
             pos.y = Mathf.Lerp(pos.y, targetY, Time.unscaledDeltaTime * 10f);
             row.anchoredPosition = pos;
-            if(scoreOrder[i].rank != null) scoreOrder[i].rank.SetText("{0}", i + 1);
         }
         scoreDots.gameObject.SetActive(playerBelowTop);
         float height = 64f + rowHeight * (playerBelowTop ? ScoreboardTop + 2 : ScoreboardTop) + 10f;
@@ -2140,7 +2318,12 @@ public class ArenaHUD : MonoBehaviour
 
     void UpdateEnemies()
     {
-        int alive = 0;
+        // Проекция меток нужна каждый кадр, радару достаточно 20 обновлений/с.
+        foreach(EnemyEntry e in enemies){
+            UpdateMarker(e, e.car == null || (e.health != null && e.health.isDead));
+        }
+        if(Time.time < nextRadarUpdate) return;
+        nextRadarUpdate = Time.time + 0.05f;
         Vector3 playerPos = playerCar != null ? playerCar.transform.position : Vector3.zero;
 
         // Оси экрана на земле: камера смотрит сверху под углом, "вверх по экрану" - это её
@@ -2155,35 +2338,16 @@ public class ArenaHUD : MonoBehaviour
         }
         UpdatePickupBlips(playerPos, screenUp, screenRight);
 
-        int playerFrags = playerCar != null ? FragBoard.GetFrags(playerCar.name) : 0;
-
         foreach(EnemyEntry e in enemies){
             bool dead = e.car == null || (e.health != null && e.health.isDead);
-            if(!dead) alive++;
-
-            if(dead && !e.wasDead){
-                e.wasDead = true;
-                string carName = e.carName;
-                if(playerFrags > lastPlayerFrags) ShowToast(Loc.F("toast.you_destroyed", Loc.CarName(carName).ToUpper()), AccentColor);
-                else ShowToast(Loc.F("toast.destroyed", Loc.CarName(carName).ToUpper()), e.color);
-            }
-
-            if(e.car != null){
-                e.rowFrags.SetText("{0}", FragBoard.GetFrags(e.carName));
-                if(ArenaRound.Instance != null) e.rowDeaths.SetText("{0}", ArenaRound.Instance.DeathsOf(e.carName));
-            }
+            UpdateRadarArrow(e, dead, playerPos, screenUp, screenRight);
+            if(!e.row.gameObject.activeSelf) continue;
             float hp = dead || e.health == null ? 0f : Mathf.Clamp01(e.health.currentHealth / e.health.maxHealth);
             e.rowHealthFill.anchorMax = new Vector2(hp, 1f);
             e.rowGroup.alpha = dead ? 0.35f : 1f;
             e.rowName.fontStyle = dead ? FontStyles.Strikethrough : FontStyles.Normal;
 
-            UpdateRadarArrow(e, dead, playerPos, screenUp, screenRight);
-            UpdateMarker(e, dead);
         }
-
-        lastPlayerFrags = playerFrags;
-        if(playerFragsText != null) playerFragsText.SetText("{0}", playerFrags);
-        if(playerDeathsText != null && ArenaRound.Instance != null && playerCar != null) playerDeathsText.SetText("{0}", ArenaRound.Instance.DeathsOf(playerCar.name));
     }
 
     // Стрелка на радаре: направление - куда ехать к врагу относительно экрана, расстояние от
@@ -2283,6 +2447,30 @@ public class ArenaHUD : MonoBehaviour
         ShowToast(text, ArenaPickup.ColorOf(pickup.type));
     }
 
+    void OnCarDamaged(CarHealth victim, CarHealth attacker, float amount)
+    {
+        if(victim != playerHealth || damageFlash == null || leaderboardScreen != null) return;
+        float alpha = Mathf.Clamp(0.12f + amount / Mathf.Max(1f, victim.maxHealth), 0.12f, 0.42f);
+        damageFlash.color = new Color(1f, 0.12f, 0.04f, Mathf.Max(damageFlash.color.a, alpha));
+        damageFlash.enabled = true;
+    }
+
+    void OnCarDied(CarHealth victim, CarHealth killer)
+    {
+        scoreDirty = true;
+        nextRadarUpdate = 0f;
+        if(playerHealth == null || leaderboardScreen != null) return;
+        if(victim == playerHealth){
+            streak = 0;
+            TouchControls.ResetAll();
+        }else if(killer == playerHealth){
+            streak++;
+            bestStreak = Mathf.Max(bestStreak, streak);
+            string target = Loc.CarName(victim.name).ToUpper();
+            ShowToast(streak > 1 ? Loc.F("toast.streak", streak, target) : Loc.F("toast.you_destroyed", target), AccentColor);
+        }
+    }
+
     void ShowToast(string message, Color color)
     {
         RectTransform rect = Panel("Toast", toastRoot, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(520f, 54f));
@@ -2297,6 +2485,11 @@ public class ArenaHUD : MonoBehaviour
 
         TMP_Text text = Txt("Text", rect, message, 24, color, TextAlignmentOptions.Center);
         Stretch(text.rectTransform);
+        text.rectTransform.offsetMin = new Vector2(22f, 3f);
+        text.rectTransform.offsetMax = new Vector2(-18f, -3f);
+        text.enableAutoSizing = true;
+        text.fontSizeMin = 14f;
+        text.fontSizeMax = 24f;
         text.fontStyle = FontStyles.Bold;
         text.characterSpacing = 3f;
 

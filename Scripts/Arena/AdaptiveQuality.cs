@@ -5,13 +5,13 @@ using UnityEngine.Rendering.Universal;
 // Качество картинки под устройство. ArenaHUD добавляет компонент сам.
 // На телефоне сразу облегчённый режим: 3D рисуется в меньшем разрешении (интерфейс - в полном),
 // тени ближе, дальние кварталы прячутся в пыльной дымке и не рисуются. Дальше по ходу боя: если
-// кадров стабильно мало (на любом устройстве) - ступенька вниз: разрешение ниже, потом тени
-// короче, потом без теней. Обратно не повышаем, чтобы картинка не прыгала туда-сюда. Ступень
+// кадров стабильно мало - отключаем тени и снижаем разрешение в несколько этапов.
+// Для повышения нужен длительный запас FPS. Ступень
 // помнится до перезапуска игры (смена языка и "играть снова" перезагружают сцену).
 public class AdaptiveQuality : MonoBehaviour
 {
     const int MaxLevel = 3;
-    const float MeasureSeconds = 4f;
+    const float MeasureSeconds = 2f;
 
     // Ступень на всю игру: 0 - как настроено в проекте.
     static int level;
@@ -24,10 +24,14 @@ public class AdaptiveQuality : MonoBehaviour
     LightShadows sunShadows;
     float measuredTime, settleTime;
     int measuredFrames;
+    int fastWindows;
+    float cameraDistance;
 
     void Start()
     {
         asset = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+        CameraFollow follow = FindAnyObjectByType<CameraFollow>();
+        cameraDistance = follow != null ? follow.offset.magnitude : 0f;
         if(asset != null && !originalsSaved){
             originalsSaved = true;
             originalScale = asset.renderScale;
@@ -61,21 +65,16 @@ public class AdaptiveQuality : MonoBehaviour
     void Apply()
     {
         if(asset != null){
-            float scale = originalScale;
-            float shadows = originalShadowDistance;
-            if(mobilePreset){
-                scale = Mathf.Min(scale, 0.7f);
-                shadows = Mathf.Min(shadows, 30f);
-            }
-            if(level >= 1) scale *= 0.8f;
-            if(level >= 2){
-                scale *= 0.85f;
-                shadows = Mathf.Min(shadows, 18f);
-            }
+            float scale = mobilePreset ? Mathf.Min(originalScale, 0.7f) : Mathf.Min(originalScale, 0.85f);
+            if(level >= 1) scale *= 0.83f;
+            if(level >= 2) scale *= 0.85f;
+            if(level >= 3) scale *= 0.9f;
             asset.renderScale = Mathf.Max(0.45f, scale);
-            asset.shadowDistance = shadows;
+            // Дальность URP отсчитывается от камеры, не от машины.
+            float margin = mobilePreset ? 10f : 18f;
+            asset.shadowDistance = level >= 1 ? 0f : cameraDistance + margin;
         }
-        if(sun != null) sun.shadows = level >= MaxLevel ? LightShadows.None : sunShadows;
+        if(sun != null) sun.shadows = level >= 1 ? LightShadows.None : sunShadows;
 
         // Телефон: дымка гуще, дальше неё камера не рисует - меньше домов в кадре.
         if(mobilePreset){
@@ -86,20 +85,22 @@ public class AdaptiveQuality : MonoBehaviour
                 RenderSettings.fogStartDistance = Mathf.Min(RenderSettings.fogStartDistance, 80f);
             }
         }
-        settleTime = 2f;
+        settleTime = 1f;
+        fastWindows = 0;
         measuredTime = 0f;
         measuredFrames = 0;
     }
 
     void Update()
     {
-        if(level >= MaxLevel || !CrazyGamesBridge.Ready) return;
+        if(!CrazyGamesBridge.Ready) return;
         // Меряем только сам бой: на экране выбора, в паузе, после раунда и в фоне - нет.
         ArenaRound round = ArenaRound.Instance;
         bool fighting = Time.timeScale > 0f && Application.isFocused && (round == null || (!round.AwaitingPlayerSelection && !round.IsOver));
         if(!fighting){
             measuredTime = 0f;
             measuredFrames = 0;
+            fastWindows = 0;
             return;
         }
         float dt = Time.unscaledDeltaTime;
@@ -113,7 +114,11 @@ public class AdaptiveQuality : MonoBehaviour
         float fps = measuredFrames / measuredTime;
         measuredTime = 0f;
         measuredFrames = 0;
-        if(fps < (mobilePreset ? 40f : 32f)){
+        fastWindows = fps >= 55f ? fastWindows + 1 : 0;
+        if(level > 0 && fastWindows >= 8){
+            level--;
+            Apply();
+        }else if(level < MaxLevel && fps < (mobilePreset ? 28f : 45f)){
             level++;
             Debug.Log("AdaptiveQuality: " + fps.ToString("0") + " FPS - ступень " + level);
             Apply();

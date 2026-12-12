@@ -307,6 +307,7 @@ public class EnemyCarAI : MonoBehaviour
 
     void Update()
     {
+        if(Time.timeScale == 0f) return;
         // Машина разбита (CarHealth.Die выключает контроллер и удаляет WheelCollider) или раунд
         // окончен - управлять больше нечем.
         if(car == null || !car.enabled || car.frontLeftCollider == null) return;

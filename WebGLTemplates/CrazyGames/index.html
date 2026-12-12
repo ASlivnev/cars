@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
     <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, user-scalable=no, shrink-to-fit=yes" />
-    <title>Unity Web Player | {{{ PRODUCT_NAME }}}</title>
+    <title>Wreckmageddon</title>
     #if SHOW_DIAGNOSTICS
     <link rel="stylesheet" href="<<<TemplateData/diagnostics.css>>>" />
     <script src="<<<TemplateData/diagnostics.js>>>"></script>
@@ -31,6 +31,40 @@
         bottom: 10px;
         right: 0;
       }
+      .launch {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        background: radial-gradient(ellipse at 50% 40%, #1e2b3b, #060911 78%);
+        color: #ff9e29;
+        font: italic 900 min(9vw, 13vh) Arial, sans-serif;
+        letter-spacing: -.055em;
+      }
+      .track {
+        margin-top: 4vh;
+        width: min(62vw, 480px);
+        background: #ffffff21;
+        transform: skewX(-22deg);
+      }
+      .track span {
+        display: block;
+        height: 8px;
+        transform-origin: left;
+        transform: scaleX(0);
+        background: #ff9e29;
+        transition: transform .15s;
+      }
+      .launch button {
+        margin-top: 24px;
+        padding: 14px 30px;
+        border: 0;
+        background: #ff9e29;
+        color: #10151b;
+        font: bold 18px Arial, sans-serif;
+        cursor: pointer;
+      }
     </style>
   </head>
   <body>
@@ -41,6 +75,11 @@
       tabindex="-1"
       style="background: {{{ BACKGROUND_FILENAME ? 'url(\'Build/' + BACKGROUND_FILENAME.replace(/'/g, '%27') + '\') center / cover' : BACKGROUND_COLOR }}}"
     ></canvas>
+    <div class="launch">
+      WRECKMAGEDDON
+      <div class="track" role="progressbar" aria-label="Loading" aria-valuenow="0"><span></span></div>
+      <button hidden type="button">Retry</button>
+    </div>
     #if SHOW_DIAGNOSTICS
     <div id="unity-footer">
       <img id="diagnostics-icon" src="TemplateData/webmemd-icon.png" />
@@ -116,12 +155,24 @@
     </script>
     <script src="Build/{{{ LOADER_FILENAME }}}"></script>
     <script>
-            // Экраны телефонов - с плотностью пикселей 3 и выше: рисовать игру в полном разрешении
-            // такого экрана телефону не под силу. Ограничиваем: телефон - 1.5, компьютер - 2.
+            // Не раздуваем буфер до Retina/4K: ограничиваем число пикселей, а не размер окна.
             var isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
               || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
-            var pixelRatio = Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2);
-            createUnityInstance(document.querySelector("#unity-canvas"), {
+            var pixelBudget = isMobile ? 1280 * 720 : 1920 * 1080;
+            var pixelRatio = Math.min(window.devicePixelRatio || 1, isMobile ? 1.25 : 1.5,
+              Math.sqrt(pixelBudget / Math.max(1, innerWidth * innerHeight)));
+            const launch = document.querySelector(".launch");
+            const track = launch.querySelector(".track");
+            function launchFailed(message) {
+              console.error(message);
+              track.hidden = true;
+              const retry = launch.querySelector("button");
+              retry.textContent = /^ru/i.test(navigator.language) ? "Повторить загрузку" : "Retry loading";
+              retry.hidden = false;
+              retry.onclick = () => location.reload();
+            }
+            if (typeof createUnityInstance !== "function") launchFailed("Unity loader unavailable");
+            else createUnityInstance(document.querySelector("#unity-canvas"), {
               arguments: [],
       #if PROGRESSIVE_ASSET_LOADING
               primaryDataUrls: {{{ JSON.stringify(PRIMARY_DATA_FILES) }}},
@@ -142,15 +193,17 @@
               productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
               // matchWebGLToCanvasSize: false, // Uncomment this to separately control WebGL canvas render size and DOM element size.
               devicePixelRatio: pixelRatio,
+            }, progress => {
+              track.firstElementChild.style.transform = `scaleX(${progress})`;
+              track.setAttribute("aria-valuenow", Math.round(progress * 100));
             }).then((unityInstance) => {
+              launch.remove();
       #if SHOW_DIAGNOSTICS
               document.getElementById("diagnostics-icon").onclick = () => {
                   unityDiagnostics.openDiagnosticsDiv(unityInstance.GetMetricsInfo);
               };
       #endif
-            }).catch((message) => {
-              alert(message);
-            });
+            }).catch(launchFailed);
     </script>
   </body>
 </html>

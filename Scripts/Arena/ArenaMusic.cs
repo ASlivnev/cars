@@ -48,6 +48,7 @@ public class ArenaMusic : MonoBehaviour
     void Update()
     {
         bool menu = InMenu();
+        source.ignoreListenerPause = menu;
         float targetVolume = volume * (menu ? menuVolumeFactor : 1f);
         float targetCutoff = menu ? menuCutoff : 22000f;
 
