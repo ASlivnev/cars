@@ -5,11 +5,19 @@ using UnityEngine.SceneManagement;
 // ограничения движения; после урока сцена загружается с обычной физикой.
 public sealed class ArenaTraining : MonoBehaviour
 {
-    public enum Stage { Drive, Left, Right, Chase, Mine, Escape, Boost, Ram, Fire, Complete }
+    public enum Stage { Drive, Chase, Mine, Escape, Boost, Ram, Fire, Complete }
     public Stage Step { get; private set; }
     public const string Prize = "LadaCar";
-    const string SaveKey = "arena.training.v2";
-    const float StartZ = -66f;
+    const string SaveKey = "arena.training.v3";
+    const float StartZ = 120f;
+    // 199 м по центральной улице, примерно 20 с без промахов.
+    static readonly float[] route = { 0f, 3.6f, -3.6f, 0f, -4f, 3f, 4f, -3f, 1.5f, -4f, 3.6f, 0f };
+    public int Collected { get; private set; }
+    public int PointCount => route.Length;
+    public Vector3 Point(int index) => new Vector3(route[index], 0.14f, StartZ - 12f - 17f * index);
+    public int TurnHint { get; private set; }
+    float forwardSpeed, sideSpeed;
+    AudioSource chime;
     const RigidbodyConstraints Lane = RigidbodyConstraints.FreezeRotation | RigidbodyConstraints.FreezePositionX;
     const RigidbodyConstraints Parked = Lane | RigidbodyConstraints.FreezePositionZ;
     public static bool Needed => CrazyGamesBridge.GetString(SaveKey, "") != "done";
@@ -21,13 +29,20 @@ public sealed class ArenaTraining : MonoBehaviour
     CarMineDropper mines;
     CarMachineGuns guns;
     CarHealth target, rival, driver;
-    float stageTime, turnProgress, impactZ;
+    float stageTime, impactZ;
     bool leaving;
     public bool Frozen => Step == Stage.Mine;
 
     public void Prepare(PrometeoCarController opponent, PrometeoCarController chaser)
     {
         GameObject.Find("RuinedCity/StreetProps")?.SetActive(false);
+        GameObject.Find("RuinedCity/Plaza")?.SetActive(false);
+        var pickup = ArenaPickup.Available.Find(p => p != null && p.pickupSound != null);
+        if(pickup != null){
+            chime = gameObject.AddComponent<AudioSource>();
+            chime.clip = pickup.pickupSound;
+            chime.volume = 0.55f;
+        }
         GameObject.Find("RuinedCity/Pickups")?.SetActive(false);
         CameraFollow camera = FindAnyObjectByType<CameraFollow>();
         if(camera != null) camera.offset = new Vector3(0f, 40f, 60f);
@@ -35,7 +50,7 @@ public sealed class ArenaTraining : MonoBehaviour
         driver = GetComponent<CarHealth>();
         driver.invulnerableUntil = float.PositiveInfinity;
         Place(body, StartZ, 180f);
-        body.constraints = Lane;
+        body.constraints = RigidbodyConstraints.FreezeRotation;
         lada = opponent.GetComponent<Rigidbody>();
         target = opponent.GetComponent<CarHealth>();
         target.invulnerableUntil = float.PositiveInfinity;
@@ -55,12 +70,12 @@ public sealed class ArenaTraining : MonoBehaviour
         TouchControls.ResetAll();
     }
 
-    static void Place(Rigidbody car, float z, float yaw)
+    static void Place(Rigidbody car, float z, float yaw, float x = 0f)
     {
         car.GetComponent<AfkSelfDestruct>().enabled = false;
         car.gameObject.SetActive(true);
         car.linearVelocity = car.angularVelocity = Vector3.zero;
-        car.position = new Vector3(0f, 0.5f, z);
+        car.position = new Vector3(x, 0.5f, z);
         car.rotation = Quaternion.Euler(0f, yaw, 0f);
         car.transform.SetPositionAndRotation(car.position, car.rotation);
         car.interpolation = RigidbodyInterpolation.Interpolate;
@@ -70,7 +85,6 @@ public sealed class ArenaTraining : MonoBehaviour
     {
         Step = stage;
         stageTime = 0f;
-        turnProgress = 0f;
     }
 
     static void Stop(Rigidbody car)
@@ -103,18 +117,7 @@ public sealed class ArenaTraining : MonoBehaviour
         stageTime += Time.fixedDeltaTime;
         switch(Step){
             case Stage.Drive:
-                if(body.position.z > StartZ){
-                    body.position = new Vector3(0f, body.position.y, StartZ);
-                    body.linearVelocity = Vector3.zero;
-                }
-                if(body.position.z <= StartZ - 6f){
-                    body.constraints = RigidbodyConstraints.FreezeRotation;
-                    Enter(Stage.Left);
-                }
-                break;
-            case Stage.Left:
-            case Stage.Right:
-                Turn();
+                DriveCourse();
                 break;
             case Stage.Chase:
                 Cruise(body, 6f);
@@ -157,32 +160,47 @@ public sealed class ArenaTraining : MonoBehaviour
         }
     }
 
-    // Две дуги на дороге. Газ поддерживается автоматически, но без руля
-    // игрока дуга не проходится. При отпускании можно спокойно прочитать подсказку.
-    void Turn()
+    // Игрок выбирает траекторию. Если проехал мимо, притормаживаем в створе:
+    // достаточно подрулить к пропущенному кольцу, не нужно сдавать назад.
+    void DriveCourse()
     {
-        bool left = Step == Stage.Left;
-        bool steering = left ? Input.GetKey(KeyCode.LeftArrow) || TouchControls.Left
-                             : Input.GetKey(KeyCode.RightArrow) || TouchControls.Right;
-        if(steering) turnProgress = Mathf.Min(1f, turnProgress + Time.fixedDeltaTime / 1.1f);
-        float t = turnProgress;
-        float x = Mathf.SmoothStep(0f, 3.2f, left ? t : 1f - t);
-        float z = StartZ - 6f - (left ? 0f : 7f) - 7f * t;
-        Vector3 v = body.linearVelocity;
-        v.x = (x - body.position.x) / Time.fixedDeltaTime;
-        v.z = (z - body.position.z) / Time.fixedDeltaTime;
-        body.linearVelocity = Vector3.ClampMagnitude(v, 11f);
-        body.MoveRotation(Quaternion.Euler(0f, 180f + (left ? -32f : 32f) * Mathf.Sin(t * Mathf.PI), 0f));
-        if(t < 1f) return;
-        if(left) Enter(Stage.Right);
-        else StartChase();
+        float dt = Time.fixedDeltaTime;
+        Vector3 pos = body.position;
+        Vector3 point = Point(Collected);
+        float dx = point.x - pos.x;
+        float ahead = pos.z - point.z;
+        if(ahead <= 1.2f && Mathf.Abs(dx) <= 1.8f){
+            Collected++;
+            if(chime != null){
+                chime.pitch = 0.95f + 0.035f * Collected;
+                chime.Play();
+            }
+            if(Collected == PointCount){
+                StartChase();
+                return;
+            }
+            point = Point(Collected);
+            dx = point.x - pos.x;
+            ahead = pos.z - point.z;
+        }
+        bool gas = Input.GetKey(KeyCode.UpArrow) || TouchControls.Gas;
+        bool left = Input.GetKey(KeyCode.LeftArrow) || TouchControls.Left;
+        bool right = Input.GetKey(KeyCode.RightArrow) || TouchControls.Right;
+        float steering = (gas || forwardSpeed > 0.5f) ? (left ? 1f : 0f) - (right ? 1f : 0f) : 0f;
+        TurnHint = Mathf.Abs(dx) < 1.25f ? 0 : dx > 0f ? 1 : -1;
+        forwardSpeed = Mathf.MoveTowards(forwardSpeed, gas ? 10.4f : 0f, 13f * dt);
+        sideSpeed = Mathf.MoveTowards(sideSpeed, steering * 6.8f, 36f * dt);
+        float vx = Mathf.Clamp(sideSpeed, (-5.4f - pos.x) / dt, (5.4f - pos.x) / dt);
+        float speed = Mathf.Min(forwardSpeed, Mathf.Max(0f, ahead * 4f));
+        body.linearVelocity = new Vector3(vx, body.linearVelocity.y, -speed);
+        body.MoveRotation(Quaternion.Euler(0f, 180f - vx * 4.3f, 0f));
     }
 
     void StartChase()
     {
         body.constraints = Lane;
         body.rotation = Quaternion.Euler(0f, 180f, 0f);
-        Place(pursuer, body.position.z + 20f, 180f);
+        Place(pursuer, body.position.z + 20f, 180f, body.position.x);
         pursuer.constraints = Lane;
         mines.AddMines(1, 1);
         mines.enabled = false;
@@ -192,7 +210,7 @@ public sealed class ArenaTraining : MonoBehaviour
     void RevealPrize()
     {
         Stop(body);
-        Place(lada, body.position.z - 13f, 90f);
+        Place(lada, body.position.z - 13f, 90f, body.position.x);
         lada.constraints = Parked;
         boost.enabled = true;
         boost.AddUses(1, 1);

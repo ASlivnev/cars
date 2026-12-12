@@ -1693,6 +1693,7 @@ public class ArenaHUD : MonoBehaviour
         if(Time.deltaTime <= 0f || selectionScreen != null || leaderboardScreen != null || playerCar == null) return;
         UpdateEnemies();
         UpdatePlayerRing();
+        if(courseRoot != null) DrawCourse();
     }
 
     // ------------------------------------------------------------------ раунд (ArenaRound)
@@ -1702,6 +1703,91 @@ public class ArenaHUD : MonoBehaviour
     TMP_Text trainingTitle, trainingHint;
     Image trainingSkip, trainingContinue, trainingHighlight;
     RectTransform trainingCard;
+    GameObject courseRoot;
+    LineRenderer checkpoint, previewPoint, collectionPulse;
+    Image checkpointBadge;
+    TMP_Text checkpointLabel;
+    Image[] courseTicks;
+    int shownCount = -1, shownDirection = -2;
+    float collectedAt = -10f;
+    static readonly Color CourseColor = new Color(0.12f, 1f, 0.84f);
+
+    void BuildCourse()
+    {
+        courseRoot = new GameObject("Checkpoint route");
+        checkpoint = CreateRing(courseRoot.transform, 0.16f);
+        previewPoint = CreateRing(courseRoot.transform, 0.1f);
+        collectionPulse = CreateRing(courseRoot.transform, 0.13f);
+        checkpointBadge = Img("Checkpoint number", markersRoot, CircleSprite(), CourseColor);
+        Vector2 center = Vector2.one * 0.5f;
+        Place(checkpointBadge.rectTransform, center, center, Vector2.zero, new Vector2(56f, 56f));
+        checkpointLabel = Txt("Number", checkpointBadge.transform, "", 32, PanelColor, TextAlignmentOptions.Center, numberFontAsset);
+        Stretch(checkpointLabel.rectTransform);
+        Image arrow = Img("Arrow", checkpointBadge.transform, TriangleSprite(), CourseColor);
+        Place(arrow.rectTransform, center, center, new Vector2(0f,-36f), new Vector2(22f,16f));
+        arrow.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 180f);
+        courseTicks = new Image[training.PointCount];
+        float stride = 720f / courseTicks.Length;
+        for(int i = 0; i < courseTicks.Length; i++){
+            courseTicks[i] = Img("Progress", trainingCard, RoundedSprite(), DimTextColor);
+            Place(courseTicks[i].rectTransform, center, center, new Vector2(-360f + (i + 0.5f) * stride, -59f), new Vector2(stride - 6f, 7f));
+        }
+    }
+
+    void DrawCourse()
+    {
+        int count = training.Collected;
+        bool done = count == training.PointCount;
+        if(count != shownCount){
+            shownCount = count;
+            if(count > 0) collectedAt = Time.time;
+            for(int i = 0; i < courseTicks.Length; i++){
+                courseTicks[i].color = i < count ? CourseColor : i == count ? AccentColor : new Color(1f,1f,1f,0.23f);
+                courseTicks[i].gameObject.SetActive(!done);
+            }
+            checkpoint.enabled = !done;
+            checkpointBadge.gameObject.SetActive(!done);
+            previewPoint.enabled = count + 1 < training.PointCount;
+            if(previewPoint.enabled){
+                Vector3 next = training.Point(count + 1);
+                SetRing(previewPoint, next, next.y, 2f, new Color(0.13f, 0.9f, 1f, 0.42f));
+            }
+            if(!done){
+                trainingTitle.text = Loc.F("training.points", count, training.PointCount);
+                checkpointLabel.text = (count + 1).ToString();
+            }
+        }
+        float pulse = (Time.time - collectedAt) / 0.52f;
+        collectionPulse.enabled = pulse < 1f && count > 0;
+        if(collectionPulse.enabled){
+            Vector3 point = training.Point(count - 1);
+            Color flash = CourseColor;
+            flash.a = 1f - pulse;
+            SetRing(collectionPulse, point, point.y, 2f + 2.4f * pulse, flash);
+        }
+        if(done){
+            if(pulse >= 1f) Destroy(courseRoot);
+            return;
+        }
+        Vector3 goal = training.Point(count);
+        float bob = Mathf.Sin(Time.time * 5f);
+        SetRing(checkpoint, goal, goal.y, 2f + 0.12f * bob, CourseColor);
+        if(cam != null){
+            Vector3 screen = cam.WorldToScreenPoint(goal + Vector3.up * (2.3f + 0.16f * bob));
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(markersRoot, screen, null, out Vector2 local);
+            checkpointBadge.rectTransform.anchoredPosition = local;
+        }
+        int dir = training.TurnHint;
+        if(dir == shownDirection) return;
+        shownDirection = dir;
+        string action = dir == 0 ? "drive" : dir > 0 ? "left" : "right";
+        trainingHint.text = Loc.T("training." + action + (touchMode ? "_touch" : ""));
+        if(touchRoot != null){
+            trainingHighlight.rectTransform.SetParent(touchRoot.Find(dir == 0 ? "Gas" : dir > 0 ? "Left" : "Right"), false);
+            trainingHighlight.rectTransform.SetAsFirstSibling();
+            Stretch(trainingHighlight.rectTransform, -6f);
+        }
+    }
 
     void BuildTraining(ArenaTraining lesson)
     {
@@ -1731,6 +1817,7 @@ public class ArenaHUD : MonoBehaviour
             new Vector2(0f, -140f), new Vector2(500f, 90f), 29, lesson.Leave, out _);
         trainingContinue.gameObject.SetActive(false);
         trainingHighlight = Img("Guide", canvasRect, RoundedSprite(), AccentColor);
+        BuildCourse();
         ApplyLayout();
         UpdateTraining();
     }
@@ -1742,6 +1829,7 @@ public class ArenaHUD : MonoBehaviour
             shownStep = step;
             bool complete = step == ArenaTraining.Stage.Complete;
             trainingTitle.text = complete ? Loc.T("trophy.title") : Loc.F("training.level", TrainingNumber(step));
+            weaponsBar.gameObject.SetActive(step != ArenaTraining.Stage.Drive && !complete);
             trainingSkip.gameObject.SetActive(!complete);
             trainingContinue.gameObject.SetActive(complete);
             pauseButton.gameObject.SetActive(!complete);
@@ -1760,13 +1848,6 @@ public class ArenaHUD : MonoBehaviour
                     action = "drive";
                     key = "↑";
                     if(touchRoot != null) target = touchRoot.Find("Gas") as RectTransform;
-                    break;
-                case ArenaTraining.Stage.Left:
-                case ArenaTraining.Stage.Right:
-                    bool left = step == ArenaTraining.Stage.Left;
-                    action = left ? "left" : "right";
-                    key = left ? "←" : "→";
-                    if(touchRoot != null) target = touchRoot.Find(left ? "Left" : "Right") as RectTransform;
                     break;
                 case ArenaTraining.Stage.Chase:
                     action = "chase";
@@ -1803,8 +1884,8 @@ public class ArenaHUD : MonoBehaviour
             TouchControls.ResetAll();
             if(touchRoot != null){
                 touchRoot.Find("Gas").gameObject.SetActive(step == ArenaTraining.Stage.Drive);
-                touchRoot.Find("Left").gameObject.SetActive(step == ArenaTraining.Stage.Left || step == ArenaTraining.Stage.Right);
-                touchRoot.Find("Right").gameObject.SetActive(step == ArenaTraining.Stage.Left || step == ArenaTraining.Stage.Right);
+                touchRoot.Find("Left").gameObject.SetActive(step == ArenaTraining.Stage.Drive);
+                touchRoot.Find("Right").gameObject.SetActive(step == ArenaTraining.Stage.Drive);
             }
             trainingHighlight.gameObject.SetActive(target != null);
             if(target != null){
@@ -1824,14 +1905,12 @@ public class ArenaHUD : MonoBehaviour
     {
         switch(step){
             case ArenaTraining.Stage.Drive: return 1;
-            case ArenaTraining.Stage.Left: return 2;
-            case ArenaTraining.Stage.Right: return 3;
             case ArenaTraining.Stage.Chase:
             case ArenaTraining.Stage.Mine:
-            case ArenaTraining.Stage.Escape: return 4;
+            case ArenaTraining.Stage.Escape: return 2;
             case ArenaTraining.Stage.Boost:
-            case ArenaTraining.Stage.Ram: return 5;
-            default: return 6;
+            case ArenaTraining.Stage.Ram: return 3;
+            default: return 4;
         }
     }
 
