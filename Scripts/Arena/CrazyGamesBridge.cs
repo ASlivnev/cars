@@ -8,7 +8,7 @@ using UnityEngine;
 // показывается (награду за неё не дают), события gameplay/happytime просто пропускаются.
 //
 // Init вызывает ArenaRound.Awake (SDK просит не инициализировать его из RuntimeInitializeOnLoadMethod).
-// Реклама - только rewarded и только по кнопке в гараже: посреди боя реклама не показывается.
+// Rewarded - в гараже, Midgame - по кнопке «Играть снова» после раунда.
 // На время ролика SDK сам ставит игру на паузу и глушит звук (CrazyGamesSettings.pauseGameDuringAd).
 public static class CrazyGamesBridge
 {
@@ -101,6 +101,30 @@ public static class CrazyGamesBridge
 
     public static bool RewardedAvailable => Usable && CrazySDK.IsInitialized;
     public static bool AdInProgress { get; private set; }
+
+    public static void ShowBetweenRounds(Action continueGame)
+    {
+        if(AdInProgress) return;
+        if(!Usable || !CrazySDK.IsInitialized){
+            continueGame();
+            return;
+        }
+        SetGameplay(false);
+        AdInProgress = true;
+        bool completed = false;
+        void Finish(){
+            if(completed) return;
+            completed = true;
+            AdInProgress = false;
+            continueGame();
+        }
+        try{
+            CrazySDK.Ad.RequestAd(CrazyAdType.Midgame, () => {}, error => Finish(), Finish);
+        }catch(Exception ex){
+            Debug.LogWarning("Midgame: " + ex.Message);
+            Finish();
+        }
+    }
 
     // onReward - только если ролик досмотрен (adFinished). При ошибке (нет рекламы, блокировщик)
     // награды нет - onFailed.

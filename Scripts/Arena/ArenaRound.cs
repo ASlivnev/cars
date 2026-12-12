@@ -43,6 +43,23 @@ public class ArenaRound : MonoBehaviour
     public float TimeLeft { get; private set; }
     public bool IsOver { get; private set; }
     public bool Paused { get; private set; }
+    public ArenaTraining Training { get; private set; }
+
+    public bool TryStartTraining()
+    {
+        if(!AwaitingPlayerSelection || !ArenaTraining.Needed) return false;
+        Entry player = entries.Find(e => e.name == Garage.FreeCar);
+        Entry lada = entries.Find(e => e.name == ArenaTraining.Prize);
+        if(player == null || lada == null) return false;
+        foreach(Entry e in entries){
+            if(e != player && e != lada) e.car.gameObject.SetActive(false);
+        }
+        entries.RemoveAll(e => e != player && e != lada);
+        Training = gameObject.AddComponent<ArenaTraining>();
+        Training.Prepare(player.car, lada.car);
+        SelectPlayer(player.car);
+        return true;
+    }
 
     // Включая разбитые машины, временно отсутствующие в AllCars.
     public IEnumerable<PrometeoCarController> Participants
@@ -202,7 +219,7 @@ public class ArenaRound : MonoBehaviour
             e.car.isPlayerControlled = player;
             // У игрока ИИ так и не запускался; у ботов EnemyCarAI.Start сам снимет isPlayerControlled.
             EnemyCarAI ai = e.car.GetComponent<EnemyCarAI>();
-            if(ai != null) ai.enabled = !player;
+            if(ai != null) ai.enabled = !player && Training == null;
         }
 
         CameraFollow follow = FindAnyObjectByType<CameraFollow>();
@@ -217,6 +234,10 @@ public class ArenaRound : MonoBehaviour
     void Update()
     {
         if(IsOver || AwaitingPlayerSelection || Paused) return;
+        if(Training != null){
+            CrazyGamesBridge.SetGameplay(Training.Step != ArenaTraining.Stage.Complete);
+            return;
+        }
 
         TimeLeft -= Time.deltaTime;
         if(TimeLeft <= 0f){
@@ -319,6 +340,10 @@ public class ArenaRound : MonoBehaviour
         if(player == null || killer != player.health || victim == player.health) return;
         if(!Garage.TryAddTrophy(victim.gameObject.name)) return;
         CrazyGamesBridge.HappyTime();
+        if(Training != null){
+            Training.Complete();
+            return;
+        }
         TrophyEarned?.Invoke(victim.gameObject.name);
     }
 

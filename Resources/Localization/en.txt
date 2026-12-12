@@ -1,4 +1,15 @@
 @name = English
+training.level = LEVEL 0    ·    STEP {0} OF 4
+training.drive = Hold [↑] to drive forward
+training.boost = Press [{0}] to boost
+training.mine = Press [{0}] to leave a mine behind you
+training.fire = Hold [{0}] to destroy the Lada
+training.drive_touch = Hold GAS to drive forward
+training.boost_touch = Tap NITRO to boost
+training.mine_touch = Tap MINES to leave a mine behind you
+training.fire_touch = Hold FIRE to destroy the Lada
+training.skip = SKIP
+training.next = FIGHT IN THE LADA
 # Main game language. Every key the game uses must be here: other languages fall back to it.
 # Format: key = text. {0}, {1} - values inserted by the game. \n - line break.
 # To add a language, copy this file as <code>.txt (de.txt, es.txt...) and translate the texts.
@@ -104,7 +115,7 @@ toast.you_destroyed = YOU DESTROYED {0}
 toast.destroyed = {0} DESTROYED
 trophy.title = TROPHY!
 trophy.added = {0} ADDED TO YOUR GARAGE
-trophy.hint = UNLOCKED FOR 10 MINUTES · PICK IT IN THE GARAGE AFTER YOU DIE
+trophy.hint = UNLOCKED FOR 10 MINUTES · YOUR NEXT GARAGE VISIT WILL SHOW THIS CAR
 rent.left = CAR TIME {0}:{1:00}
 rent.expired = CAR TIME IS UP · PICK ANOTHER CAR IN THE GARAGE AFTER YOU DIE
 afk.warning = NO INPUT · SELF-DESTRUCT IN {0}

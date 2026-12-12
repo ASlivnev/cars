@@ -136,7 +136,7 @@ public class ArenaHUD : MonoBehaviour
     // Гараж (Garage): тот же экран выбора машины, открытый посреди раунда с экрана гибели.
     bool garageMode;
     string respawnCar;              // на какой машине игрок вернётся в бой
-    bool garageAutoOpened;          // на этой гибели гараж уже открывался сам (аренда кончилась)
+    string pendingTrophy;
     bool wasPlayerDead;
     PrometeoCarController pendingSwitch;   // ArenaRound.PlayerSwitched - HUD перестраивается
     TMP_Text deathCarText, respawnHint;
@@ -231,6 +231,8 @@ public class ArenaHUD : MonoBehaviour
             CrazyGamesBridge.WhenReady(() => {
                 Garage.Load();
                 DetectTouchMode();
+                if(ArenaTraining.TryEnterMatch(ArenaRound.Instance)) return;
+                if(ArenaRound.Instance.TryStartTraining()) return;
                 BuildSelectionScreen();
             });
             return;
@@ -241,7 +243,12 @@ public class ArenaHUD : MonoBehaviour
     void OnPlayerSelected(PrometeoCarController selected)
     {
         CloseSelectionScreen();
+        CloseLoadingCover();
         BuildPlayerUI(selected);
+        if(ArenaRound.Instance.Training != null){
+            BuildTraining(ArenaRound.Instance.Training);
+            return;
+        }
         ShowToast(Loc.T("round.goal"), AccentColor);
     }
 
@@ -1066,7 +1073,7 @@ public class ArenaHUD : MonoBehaviour
         var speedo = canvasRect.Find("Speedometer") as RectTransform;
         var timer = canvasRect.Find("Timer") as RectTransform;
         Transform hint = canvasRect.Find("Controls Hint");
-        if(hint != null && leaderboardScreen == null) hint.gameObject.SetActive(!touchMode && !portrait);
+        if(hint != null && leaderboardScreen == null) hint.gameObject.SetActive(!touchMode && !portrait && training == null);
         RectTransform trophy = trophyBanner != null ? (RectTransform)trophyBanner.transform : null;
 
         if(portrait){
@@ -1099,13 +1106,21 @@ public class ArenaHUD : MonoBehaviour
             }else{
                 Put(health, Vector2.zero, new Vector2(30f, 30f));
                 Put(speedo, new Vector2(1f, 0f), new Vector2(-30f, 30f));
-                Put(rentText, top, new Vector2(0f, -104f));
-                Put(toastRoot, top, new Vector2(0f, -140f));
+                Put(rentText, top, new Vector2(0f, -126f));
+                Put(toastRoot, top, new Vector2(0f, -160f));
             }
             Put(trophy, center, new Vector2(0f, 190f));
             Put(afkText, center, new Vector2(0f, 200f));
             if(!touchMode) Put(weaponsBar, bottom, new Vector2(0f, 30f));
             Put(jammedText, bottom, new Vector2(0f, touchMode ? 640f : 144f));
+        }
+
+        if(training != null){
+            Put(trainingSkip.rectTransform, topLeft, new Vector2(24f, -26f));
+            Put(trainingCard, top, new Vector2(0f, portrait ? -122f : -24f));
+            Put(muteButton, topRight, new Vector2(-24f, -24f));
+            Put(pauseButton, topRight, new Vector2(-110f, -24f));
+            if(!touchMode) weaponsBar.sizeDelta = new Vector2(3 * 150f + 2 * 14f, 104f);
         }
 
         // Экран гибели: в узком экране - помельче, чтобы кнопки и надписи влезли по ширине.
@@ -1677,6 +1692,102 @@ public class ArenaHUD : MonoBehaviour
 
     // ------------------------------------------------------------------ раунд (ArenaRound)
 
+    ArenaTraining training;
+    ArenaTraining.Stage? shownStep;
+    TMP_Text trainingTitle, trainingHint;
+    Image trainingSkip, trainingContinue, trainingHighlight;
+    RectTransform trainingCard;
+
+    void BuildTraining(ArenaTraining lesson)
+    {
+        training = lesson;
+        scoreboard.gameObject.SetActive(false);
+        radarRoot.gameObject.SetActive(false);
+        timerText.transform.parent.gameObject.SetActive(false);
+        canvasRect.Find("Health Panel").gameObject.SetActive(false);
+        jumpSlot.root.gameObject.SetActive(false);
+        if(touchRoot != null){
+            foreach(Transform control in touchRoot) control.gameObject.SetActive(control.name == "Gas");
+        }
+        Vector2 top = new Vector2(0.5f, 1f);
+        trainingCard = Panel("Training", canvasRect, top, top, new Vector2(0f, -32f), new Vector2(800f, 140f));
+        trainingTitle = Txt("Progress", trainingCard, "", 23, AccentColor, TextAlignmentOptions.Center);
+        Place(trainingTitle.rectTransform, top, top, new Vector2(0f, -16f), new Vector2(750f, 34f));
+        trainingTitle.characterSpacing = 5f;
+        trainingHint = Txt("Task", trainingCard, "", 35, Color.white, TextAlignmentOptions.Center);
+        Place(trainingHint.rectTransform, top, top, new Vector2(0f, -52f), new Vector2(748f, 68f));
+        trainingHint.fontStyle = FontStyles.Bold;
+        trainingHint.enableAutoSizing = true;
+        trainingHint.fontSizeMin = 18f;
+        trainingHint.fontSizeMax = 35f;
+        trainingSkip = TextButton(canvasRect, "Skip", Loc.T("training.skip"), Color.white, Vector2.zero,
+            new Vector2(240f, 68f), 23, lesson.Leave, out _);
+        trainingContinue = TextButton(canvasRect, "Continue", Loc.T("training.next"), AccentColor,
+            new Vector2(0f, -140f), new Vector2(500f, 90f), 29, lesson.Leave, out _);
+        trainingContinue.gameObject.SetActive(false);
+        trainingHighlight = Img("Guide", canvasRect, RoundedSprite(), AccentColor);
+        ApplyLayout();
+        UpdateTraining();
+    }
+
+    void UpdateTraining()
+    {
+        ArenaTraining.Stage step = training.Step;
+        if(shownStep != step){
+            shownStep = step;
+            bool complete = step == ArenaTraining.Stage.Complete;
+            trainingTitle.text = complete ? Loc.T("trophy.title") : Loc.F("training.level", (int)step + 1);
+            trainingSkip.gameObject.SetActive(!complete);
+            trainingContinue.gameObject.SetActive(complete);
+            pauseButton.gameObject.SetActive(!complete);
+            if(complete){
+                trainingHint.text = Loc.F("trophy.added", Loc.CarName(ArenaTraining.Prize).ToUpper());
+                trainingHighlight.gameObject.SetActive(false);
+                weaponsBar.gameObject.SetActive(false);
+                if(touchRoot != null) touchRoot.gameObject.SetActive(false);
+                return;
+            }
+            RectTransform target = null;
+            string action, key;
+            switch(step){
+                case ArenaTraining.Stage.Drive:
+                    action = "drive";
+                    key = "↑";
+                    if(touchRoot != null) target = touchRoot.Find("Gas") as RectTransform;
+                    break;
+                case ArenaTraining.Stage.Boost:
+                    action = "boost";
+                    key = KeyName(playerNitro.activateKey);
+                    target = nitroSlot.root;
+                    break;
+                case ArenaTraining.Stage.Mine:
+                    action = "mine";
+                    key = KeyName(playerMines.dropKey);
+                    target = minesSlot.root;
+                    break;
+                default:
+                    action = "fire";
+                    key = KeyName(playerGuns.fireKey);
+                    target = gunsSlot.root;
+                    break;
+            }
+            trainingHint.text = Loc.F("training." + action + (touchMode ? "_touch" : ""), key);
+            TouchControls.ResetAll();
+            if(touchRoot != null) touchRoot.Find("Gas").gameObject.SetActive(step == ArenaTraining.Stage.Drive);
+            trainingHighlight.gameObject.SetActive(target != null);
+            if(target != null){
+                trainingHighlight.rectTransform.SetParent(target, false);
+                trainingHighlight.rectTransform.SetAsFirstSibling();
+                Stretch(trainingHighlight.rectTransform, -6f);
+            }
+        }
+        if(step == ArenaTraining.Stage.Complete){
+            if(Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)) training.Leave();
+        }else{
+            trainingHighlight.color = new Color(1f, 0.62f, 0.16f, 0.28f + 0.14f * Mathf.Sin(Time.time * 6f));
+        }
+    }
+
     void BuildPause()
     {
         Vector2 center = Vector2.one * 0.5f;
@@ -1719,6 +1830,7 @@ public class ArenaHUD : MonoBehaviour
     {
         ArenaRound round = ArenaRound.Instance;
         if(round == null || round.IsOver || selectionScreen != null || pauseScreen == null || CrazyGamesBridge.AdInProgress) return;
+        if(training != null && training.Step == ArenaTraining.Stage.Complete && !round.Paused) return;
         round.SetPaused(!round.Paused);
         EventSystem.current?.SetSelectedGameObject(null);
         pauseScreen.SetActive(round.Paused);
@@ -1837,6 +1949,7 @@ public class ArenaHUD : MonoBehaviour
 
     void OnTrophyEarned(string carName)
     {
+        pendingTrophy = carName;
         if(trophyBanner == null) return;
         trophyName.text = Loc.F("trophy.added", Loc.CarName(carName).ToUpper());
         trophyBanner.gameObject.SetActive(true);
@@ -1974,6 +2087,10 @@ public class ArenaHUD : MonoBehaviour
     {
         ArenaRound round = ArenaRound.Instance;
         if(round == null || timerText == null) return;
+        if(training != null){
+            UpdateTraining();
+            return;
+        }
         if(leaderboardScreen != null){
             FadeIn(leaderboardScreen);
             FitToScreen(leaderboardScreen);
@@ -1988,13 +2105,16 @@ public class ArenaHUD : MonoBehaviour
         bool playerDead = playerHealth != null && playerHealth.isDead && !round.IsOver;
         deathOverlay.SetActive(playerDead);
 
-        // Только что погиб: если машина больше не доступна (аренда вышла) - сразу в гараж.
-        if(playerDead && !wasPlayerDead){
-            garageAutoOpened = false;
-            if(!string.IsNullOrEmpty(respawnCar) && !Garage.IsUsable(respawnCar)){
-                respawnCar = Garage.Selected;
-                garageAutoOpened = true;
+        // Трофей предлагаем один раз. Назад оставляет прежнюю машину.
+        if(playerDead && (!wasPlayerDead || pendingTrophy != null)){
+            bool expired = !string.IsNullOrEmpty(respawnCar) && !Garage.IsUsable(respawnCar);
+            if(expired) respawnCar = Garage.Selected;
+            if(!string.IsNullOrEmpty(pendingTrophy) || expired){
+                selectionRestoreCar = pendingTrophy ?? respawnCar;
+                pendingTrophy = null;
                 OpenGarage();
+                wasPlayerDead = true;
+                return;
             }
         }
         wasPlayerDead = playerDead;
@@ -2457,6 +2577,7 @@ public class ArenaHUD : MonoBehaviour
 
     void OnCarDied(CarHealth victim, CarHealth killer)
     {
+        if(training != null) return;
         scoreDirty = true;
         nextRadarUpdate = 0f;
         if(playerHealth == null || leaderboardScreen != null) return;

@@ -152,8 +152,17 @@ public class GameManager : MonoBehaviour
     }
 
     // Публичная функция перезагрузки текущей сцены - повесить на OnClick() кнопки перезапуска.
+    bool restarting;
+
     public void RestartScene()
     {
-        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+        if(restarting || CrazyGamesBridge.AdInProgress) return;
+        restarting = true;
+        void Reload(){
+            if(this != null) SceneManager.LoadScene(gameObject.scene.buildIndex);
+        }
+        if(ArenaRound.Instance != null && ArenaRound.Instance.IsOver)
+            CrazyGamesBridge.ShowBetweenRounds(Reload);
+        else Reload();
     }
 }
