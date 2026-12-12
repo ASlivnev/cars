@@ -50,13 +50,14 @@ public class ArenaRound : MonoBehaviour
         if(!AwaitingPlayerSelection || !ArenaTraining.Needed) return false;
         Entry player = entries.Find(e => e.name == Garage.FreeCar);
         Entry lada = entries.Find(e => e.name == ArenaTraining.Prize);
-        if(player == null || lada == null) return false;
+        Entry chaser = entries.Find(e => e.name == "SmallCar");
+        if(player == null || lada == null || chaser == null) return false;
         foreach(Entry e in entries){
-            if(e != player && e != lada) e.car.gameObject.SetActive(false);
+            if(e != player && e != lada && e != chaser) e.car.gameObject.SetActive(false);
         }
-        entries.RemoveAll(e => e != player && e != lada);
-        Training = gameObject.AddComponent<ArenaTraining>();
-        Training.Prepare(player.car, lada.car);
+        entries.RemoveAll(e => e != player && e != lada && e != chaser);
+        Training = player.car.gameObject.AddComponent<ArenaTraining>();
+        Training.Prepare(lada.car, chaser.car);
         SelectPlayer(player.car);
         return true;
     }
@@ -72,8 +73,9 @@ public class ArenaRound : MonoBehaviour
         if(Paused == paused || AwaitingPlayerSelection || IsOver || CrazyGamesBridge.AdInProgress) return;
         Paused = paused;
         TouchControls.ResetAll();
-        Time.timeScale = paused ? 0f : 1f;
-        AudioListener.pause = paused;
+        bool frozen = paused || (Training != null && Training.Frozen);
+        Time.timeScale = frozen ? 0f : 1f;
+        AudioListener.pause = frozen;
         if(paused) CrazyGamesBridge.SetGameplay(false);
     }
     // Раунд ещё не начался: игра на паузе, ArenaHUD показывает выбор машины.
@@ -235,7 +237,7 @@ public class ArenaRound : MonoBehaviour
     {
         if(IsOver || AwaitingPlayerSelection || Paused) return;
         if(Training != null){
-            CrazyGamesBridge.SetGameplay(Training.Step != ArenaTraining.Stage.Complete);
+            CrazyGamesBridge.SetGameplay(!Training.Frozen && Training.Step != ArenaTraining.Stage.Complete);
             return;
         }
 
@@ -338,12 +340,12 @@ public class ArenaRound : MonoBehaviour
         if(killer == null) return;
         Entry player = PlayerEntry;
         if(player == null || killer != player.health || victim == player.health) return;
-        if(!Garage.TryAddTrophy(victim.gameObject.name)) return;
-        CrazyGamesBridge.HappyTime();
         if(Training != null){
-            Training.Complete();
+            if(victim.name == ArenaTraining.Prize) Training.Complete();
             return;
         }
+        if(!Garage.TryAddTrophy(victim.gameObject.name)) return;
+        CrazyGamesBridge.HappyTime();
         TrophyEarned?.Invoke(victim.gameObject.name);
     }
 

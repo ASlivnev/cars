@@ -231,7 +231,12 @@ public class ArenaHUD : MonoBehaviour
             CrazyGamesBridge.WhenReady(() => {
                 Garage.Load();
                 DetectTouchMode();
-                if(ArenaTraining.TryEnterMatch(ArenaRound.Instance)) return;
+                if(ArenaTraining.ShowPrize){
+                    ArenaTraining.ClearPrize();
+                    selectionRestoreCar = ArenaTraining.Prize;
+                    BuildSelectionScreen();
+                    return;
+                }
                 if(ArenaRound.Instance.TryStartTraining()) return;
                 BuildSelectionScreen();
             });
@@ -1736,12 +1741,13 @@ public class ArenaHUD : MonoBehaviour
         if(shownStep != step){
             shownStep = step;
             bool complete = step == ArenaTraining.Stage.Complete;
-            trainingTitle.text = complete ? Loc.T("trophy.title") : Loc.F("training.level", (int)step + 1);
+            trainingTitle.text = complete ? Loc.T("trophy.title") : Loc.F("training.level", TrainingNumber(step));
             trainingSkip.gameObject.SetActive(!complete);
             trainingContinue.gameObject.SetActive(complete);
             pauseButton.gameObject.SetActive(!complete);
             if(complete){
-                trainingHint.text = Loc.F("trophy.added", Loc.CarName(ArenaTraining.Prize).ToUpper());
+                trainingHint.text = Loc.T("training.reward");
+                trainingTitle.color = new Color(1f, 0.84f, 0.28f);
                 trainingHighlight.gameObject.SetActive(false);
                 weaponsBar.gameObject.SetActive(false);
                 if(touchRoot != null) touchRoot.gameObject.SetActive(false);
@@ -1754,6 +1760,25 @@ public class ArenaHUD : MonoBehaviour
                     action = "drive";
                     key = "↑";
                     if(touchRoot != null) target = touchRoot.Find("Gas") as RectTransform;
+                    break;
+                case ArenaTraining.Stage.Left:
+                case ArenaTraining.Stage.Right:
+                    bool left = step == ArenaTraining.Stage.Left;
+                    action = left ? "left" : "right";
+                    key = left ? "←" : "→";
+                    if(touchRoot != null) target = touchRoot.Find(left ? "Left" : "Right") as RectTransform;
+                    break;
+                case ArenaTraining.Stage.Chase:
+                    action = "chase";
+                    key = "";
+                    break;
+                case ArenaTraining.Stage.Escape:
+                    action = "escape";
+                    key = "";
+                    break;
+                case ArenaTraining.Stage.Ram:
+                    action = "ram";
+                    key = "";
                     break;
                 case ArenaTraining.Stage.Boost:
                     action = "boost";
@@ -1771,9 +1796,16 @@ public class ArenaHUD : MonoBehaviour
                     target = gunsSlot.root;
                     break;
             }
-            trainingHint.text = Loc.F("training." + action + (touchMode ? "_touch" : ""), key);
+            string hintKey = "training." + action;
+            trainingHint.text = Loc.F(touchMode && Loc.Has(hintKey + "_touch") ? hintKey + "_touch" : hintKey, key);
+            trainingCard.GetComponent<Image>().color = step == ArenaTraining.Stage.Mine
+                ? new Color(0.33f, 0.05f, 0.02f, 0.94f) : PanelColor;
             TouchControls.ResetAll();
-            if(touchRoot != null) touchRoot.Find("Gas").gameObject.SetActive(step == ArenaTraining.Stage.Drive);
+            if(touchRoot != null){
+                touchRoot.Find("Gas").gameObject.SetActive(step == ArenaTraining.Stage.Drive);
+                touchRoot.Find("Left").gameObject.SetActive(step == ArenaTraining.Stage.Left || step == ArenaTraining.Stage.Right);
+                touchRoot.Find("Right").gameObject.SetActive(step == ArenaTraining.Stage.Left || step == ArenaTraining.Stage.Right);
+            }
             trainingHighlight.gameObject.SetActive(target != null);
             if(target != null){
                 trainingHighlight.rectTransform.SetParent(target, false);
@@ -1784,7 +1816,22 @@ public class ArenaHUD : MonoBehaviour
         if(step == ArenaTraining.Stage.Complete){
             if(Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)) training.Leave();
         }else{
-            trainingHighlight.color = new Color(1f, 0.62f, 0.16f, 0.28f + 0.14f * Mathf.Sin(Time.time * 6f));
+            trainingHighlight.color = new Color(1f, 0.62f, 0.16f, 0.28f + 0.14f * Mathf.Sin(Time.unscaledTime * 6f));
+        }
+    }
+
+    static int TrainingNumber(ArenaTraining.Stage step)
+    {
+        switch(step){
+            case ArenaTraining.Stage.Drive: return 1;
+            case ArenaTraining.Stage.Left: return 2;
+            case ArenaTraining.Stage.Right: return 3;
+            case ArenaTraining.Stage.Chase:
+            case ArenaTraining.Stage.Mine:
+            case ArenaTraining.Stage.Escape: return 4;
+            case ArenaTraining.Stage.Boost:
+            case ArenaTraining.Stage.Ram: return 5;
+            default: return 6;
         }
     }
 
@@ -2440,7 +2487,7 @@ public class ArenaHUD : MonoBehaviour
     {
         // Проекция меток нужна каждый кадр, радару достаточно 20 обновлений/с.
         foreach(EnemyEntry e in enemies){
-            UpdateMarker(e, e.car == null || (e.health != null && e.health.isDead));
+            UpdateMarker(e, e.car == null || !e.car.gameObject.activeInHierarchy || (e.health != null && e.health.isDead));
         }
         if(Time.time < nextRadarUpdate) return;
         nextRadarUpdate = Time.time + 0.05f;

@@ -1,15 +1,23 @@
 @name = English
-training.level = LEVEL 0    ·    STEP {0} OF 4
-training.drive = Hold [↑] to drive forward
-training.boost = Press [{0}] to boost
-training.mine = Press [{0}] to leave a mine behind you
-training.fire = Hold [{0}] to destroy the Lada
+training.level = LEVEL 0    ·    THE CHASE    ·    {0} / 6
+training.drive = Hold [↑] to hit the road
+training.left = Hold [←] to steer left
+training.right = Hold [→] to steer back to the right
+training.left_touch = Hold the left arrow to steer left
+training.right_touch = Hold the right arrow to steer right
+training.chase = Look behind you! You're being chased
+training.mine = Paused! Press [{0}] to drop a mine in their path
+training.escape = Mine deployed! Watch the car behind you
+training.boost = Press [{0}] to boost and ram the Lada
+training.ram = Brace for impact!
+training.fire = Hold [{0}] to finish off the Lada
 training.drive_touch = Hold GAS to drive forward
-training.boost_touch = Tap NITRO to boost
-training.mine_touch = Tap MINES to leave a mine behind you
-training.fire_touch = Hold FIRE to destroy the Lada
+training.boost_touch = Tap NITRO to ram the Lada
+training.mine_touch = Paused! Tap MINES to drop a mine
+training.fire_touch = Hold FIRE to finish off the Lada
 training.skip = SKIP
-training.next = FIGHT IN THE LADA
+training.reward = You won the Lada! Select it in the garage
+training.next = OPEN GARAGE
 # Main game language. Every key the game uses must be here: other languages fall back to it.
 # Format: key = text. {0}, {1} - values inserted by the game. \n - line break.
 # To add a language, copy this file as <code>.txt (de.txt, es.txt...) and translate the texts.
