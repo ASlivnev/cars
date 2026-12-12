@@ -1775,6 +1775,9 @@ public class ArenaHUD : MonoBehaviour
         if(cam != null){
             Vector3 screen = cam.WorldToScreenPoint(goal + Vector3.up * (2.3f + 0.16f * bob));
             RectTransformUtility.ScreenPointToLocalPointInRectangle(markersRoot, screen, null, out Vector2 local);
+            // Дальняя точка может быть за кадром. Оставляем её номер под подсказкой.
+            float cardBottom = markersRoot.InverseTransformPoint(trainingCard.position).y - trainingCard.rect.height;
+            local.y = Mathf.Min(local.y, cardBottom - 40f);
             checkpointBadge.rectTransform.anchoredPosition = local;
         }
         int dir = training.TurnHint;
