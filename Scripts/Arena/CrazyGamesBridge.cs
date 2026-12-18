@@ -13,7 +13,7 @@ using UnityEngine;
 public static class CrazyGamesBridge
 {
     // Все ключи, которые игра хранит через GetString/SetString.
-    static readonly List<string> SavedKeys = new List<string>{ "arena_garage_v1", "arena.training.v5", "arena.bestKills.v1" };
+    static readonly List<string> SavedKeys = new List<string>{ "arena_garage_v1", ArenaTraining.SaveKey, "arena.bestKills.v1" };
     static readonly Dictionary<string, string> saved = new Dictionary<string, string>();
     static readonly List<Action> whenReady = new List<Action>();
     static bool initStarted, levelStarted, gameplayRunning;
@@ -27,6 +27,7 @@ public static class CrazyGamesBridge
         Application.runInBackground = true;
         if(initStarted || !Usable) return;
         initStarted = true;
+        Debug.Log("CrazyGamesBridge: Playgama init, platform " + Bridge.platform.id);
         PlatformMuted = !Bridge.platform.isAudioEnabled;
         Bridge.platform.audioStateChanged += enabled => {
             if(PlatformMuted == !enabled) return;
@@ -36,16 +37,39 @@ public static class CrazyGamesBridge
         Bridge.platform.pauseStateChanged += paused => { platformPaused = paused; ApplySuspend(); };
         Bridge.advertisement.interstitialStateChanged += OnInterstitial;
         Bridge.advertisement.rewardedStateChanged += OnRewarded;
+        Debug.Log("CrazyGamesBridge: loading saves");
         Bridge.storage.Get(SavedKeys, (ok, values) => {
+            Debug.Log("CrazyGamesBridge: saves loaded, ok=" + ok);
             for(int i = 0; ok && values != null && i < values.Count && i < SavedKeys.Count; i++){
                 if(!string.IsNullOrEmpty(values[i])) saved[SavedKeys[i]] = values[i];
             }
-            Ready = true;
-            Loc.Reset();   // язык площадки
-            Bridge.platform.SendMessage(PlatformMessage.GameReady);
-            foreach(Action action in whenReady.ToArray()) action();
-            whenReady.Clear();
+            BecomeReady();
         });
+        // Хранилище площадки может не ответить - игра всё равно стартует (с чистыми сохранениями).
+        new GameObject("Bridge Storage Timeout").AddComponent<StorageTimeout>();
+    }
+
+    sealed class StorageTimeout : MonoBehaviour
+    {
+        void Start() => Invoke(nameof(Expire), 6f);
+        void Expire()
+        {
+            if(!Ready) Debug.LogWarning("CrazyGamesBridge: хранилище Playgama не ответило за 6 с");
+            BecomeReady();
+            Destroy(gameObject);
+        }
+    }
+
+    static void BecomeReady()
+    {
+        if(Ready) return;
+        Ready = true;
+        // Сначала - сигнал площадке: без него Playgama не убирает свою заставку.
+        Bridge.platform.SendMessage(PlatformMessage.GameReady);
+        Debug.Log("CrazyGamesBridge: game_ready sent");
+        Loc.Reset();   // язык площадки
+        foreach(Action action in whenReady.ToArray()) action();
+        whenReady.Clear();
     }
 
     public static bool PlatformMuted { get; private set; }

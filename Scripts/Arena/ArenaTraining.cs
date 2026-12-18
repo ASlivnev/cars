@@ -9,7 +9,7 @@ public sealed class ArenaTraining : MonoBehaviour
     public Stage Step { get; private set; }
     public float StageTime => stageTime;
     public const string Prize = "LadaCar";
-    const string SaveKey = "arena.training.v7";
+    public const string SaveKey = "arena.training.v7";
     public const float CountdownSeconds = 2.4f;
     const float StartZ = 120f;
     const float PointSpacing = 34f;
