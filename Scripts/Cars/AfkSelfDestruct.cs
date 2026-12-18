@@ -52,7 +52,7 @@ public class AfkSelfDestruct : MonoBehaviour
         lastMouse = Input.mousePosition;
         return car.HasDriverInput || Input.anyKey || Input.touchCount > 0 || mouseMoved
             || TouchControls.Gas || TouchControls.Reverse || TouchControls.Left || TouchControls.Right
-            || TouchControls.Handbrake || TouchControls.Fire || TouchControls.FireLeft || TouchControls.FireRight;
+            || TouchControls.Handbrake || TouchControls.Fire || TouchControls.FireLeft || TouchControls.FireRight || TouchControls.StickActive;
     }
 
     bool BotMoving()

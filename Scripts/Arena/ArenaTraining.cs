@@ -184,9 +184,11 @@ public sealed class ArenaTraining : MonoBehaviour
             dx = point.x - pos.x;
             ahead = pos.z - point.z;
         }
-        bool gas = Input.GetKey(KeyCode.UpArrow) || TouchControls.Gas;
-        bool left = Input.GetKey(KeyCode.LeftArrow) || TouchControls.Left;
-        bool right = Input.GetKey(KeyCode.RightArrow) || TouchControls.Right;
+        // Камера урока смотрит вдоль пути: джойстик вправо - вправо по ходу машины.
+        Vector2 stick = TouchControls.Stick;
+        bool gas = Input.GetKey(KeyCode.UpArrow) || TouchControls.Gas || TouchControls.StickActive;
+        bool left = Input.GetKey(KeyCode.LeftArrow) || TouchControls.Left || stick.x < -0.35f;
+        bool right = Input.GetKey(KeyCode.RightArrow) || TouchControls.Right || stick.x > 0.35f;
         float steering = (gas || forwardSpeed > 0.5f) ? (left ? 1f : 0f) - (right ? 1f : 0f) : 0f;
         TurnHint = Mathf.Abs(dx) < 1.25f ? 0 : dx > 0f ? 1 : -1;
         forwardSpeed = Mathf.MoveTowards(forwardSpeed, gas ? 10.4f : 0f, 13f * dt);

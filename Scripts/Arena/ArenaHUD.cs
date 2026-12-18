@@ -966,10 +966,9 @@ public class ArenaHUD : MonoBehaviour
     }
 
     // ------------------------------------------------------------------ мобильное управление
-    // На телефоне/планшете (или с forceTouchControls в редакторе): слева - руль, справа - газ,
-    // тормоз/задний ход и ручник, над ними - кнопки оружия под большой палец: слоты оружия
-    // переезжают из нижней панели к правому краю (со своими счётчиками), пулемёт - большая кнопка
-    // огня. Прочность переезжает наверх под таймер, спидометр - под радар, подсказки клавиш скрываются.
+    // На телефоне/планшете (или с forceTouchControls в редакторе): слева - джойстик направления,
+    // справа - кнопки оружия под большой палец: слоты оружия переезжают из нижней панели к правому
+    // краю (со своими счётчиками), пулемёт - большая кнопка огня, выше - задний ход и ручник. Прочность переезжает наверх под таймер, спидометр - под радар, подсказки клавиш скрываются.
 
     // Экранные кнопки - только на телефоне и планшете. На CrazyGames тип устройства берём у площадки
     // (CrazyGamesBridge.IsMobileDevice), а не по наличию сенсорного экрана: у многих ноутбуков он
@@ -1119,15 +1118,19 @@ public class ArenaHUD : MonoBehaviour
         // Экран гибели: в узком экране - помельче, чтобы кнопки и надписи влезли по ширине.
         if(deathContent != null) deathContent.localScale = Vector3.one * (portrait ? 0.82f : 1f);
 
-        // Сенсорные кнопки: в портрете - чуть меньше и плотнее, руль слева, педали справа.
+        // Сенсорное управление: джойстик слева, задний ход и ручник - у края справа над оружием.
         if(touchRoot != null){
-            Vector2 left = Vector2.zero, right = new Vector2(1f, 0f);
+            Vector2 right = new Vector2(1f, 0f);
             float s = portrait ? 0.9f : 1f;
-            Put(touchRoot.Find("Left") as RectTransform, left, portrait ? new Vector2(24f, 24f) : new Vector2(40f, 40f), s);
-            Put(touchRoot.Find("Right") as RectTransform, left, portrait ? new Vector2(228f, 24f) : new Vector2(270f, 40f), s);
-            Put(touchRoot.Find("Gas") as RectTransform, right, portrait ? new Vector2(-24f, 24f) : new Vector2(-40f, 40f), s);
-            Put(touchRoot.Find("Brake") as RectTransform, right, portrait ? new Vector2(-238f, 24f) : new Vector2(-280f, 40f), s);
-            Put(touchRoot.Find("Handbrake") as RectTransform, right, portrait ? new Vector2(-238f, 200f) : new Vector2(-280f, 240f), s);
+            RectTransform zone = touchRoot.Find("Stick") as RectTransform;
+            zone.anchorMin = Vector2.zero;
+            zone.anchorMax = portrait ? new Vector2(0.55f, 0.5f) : new Vector2(0.45f, 0.72f);
+            zone.pivot = Vector2.zero;
+            zone.offsetMin = new Vector2(safeInsets.x, safeInsets.z);
+            zone.offsetMax = Vector2.zero;
+            touchStick.SetRest(portrait ? new Vector2(220f, 260f) : new Vector2(250f, 230f));
+            Put(touchRoot.Find("Handbrake") as RectTransform, right, portrait ? new Vector2(-24f, 600f) : new Vector2(-40f, 560f), s);
+            Put(touchRoot.Find("Brake") as RectTransform, right, portrait ? new Vector2(-218f, 600f) : new Vector2(-240f, 560f), s);
             LayoutTouchWeapons(portrait);
         }
     }
@@ -1148,12 +1151,13 @@ public class ArenaHUD : MonoBehaviour
             PutSlot(gunsSlot, portrait ? new Vector2(-238f, 300f) : new Vector2(-280f, 350f), portrait ? 1.1f : 1.2f);
             return;
         }
-        float small = portrait ? 0.95f : 1f;
-        PutSlot(gunsSlot, portrait ? new Vector2(-24f, 290f) : new Vector2(-40f, 330f), portrait ? 1.25f : 1.4f);
-        PutSlot(nitroSlot, portrait ? new Vector2(-238f, 300f) : new Vector2(-280f, 350f), small);
-        PutSlot(jumpSlot, portrait ? new Vector2(-24f, 440f) : new Vector2(-40f, 500f), small);
-        PutSlot(minesSlot, portrait ? new Vector2(-190f, 440f) : new Vector2(-210f, 500f), small);
-        PutSlot(abilitySlot, portrait ? new Vector2(-356f, 440f) : new Vector2(-450f, 350f), small);
+        // Огонь - самая крупная кнопка под большим пальцем, остальное дугой вокруг неё.
+        float small = portrait ? 1.05f : 1.15f;
+        PutSlot(gunsSlot, portrait ? new Vector2(-24f, 40f) : new Vector2(-40f, 40f), portrait ? 1.5f : 1.7f);
+        PutSlot(nitroSlot, portrait ? new Vector2(-270f, 40f) : new Vector2(-330f, 40f), small);
+        PutSlot(jumpSlot, portrait ? new Vector2(-24f, 220f) : new Vector2(-40f, 240f), small);
+        PutSlot(minesSlot, portrait ? new Vector2(-200f, 220f) : new Vector2(-235f, 240f), small);
+        PutSlot(abilitySlot, portrait ? new Vector2(-270f, 400f) : new Vector2(-430f, 240f), small);
     }
 
     void PutSlot(WeaponSlot slot, Vector2 position, float scale)
@@ -1170,14 +1174,11 @@ public class ArenaHUD : MonoBehaviour
         touchRoot = root;
         root.SetSiblingIndex(1); // под панелями HUD, над метками врагов
 
-        // Руль.
-        HoldButton(root, "Left", new Vector2(0f, 0f), new Vector2(40f, 40f), new Vector2(210f, 210f), 90f, null, v => TouchControls.Left = v);
-        HoldButton(root, "Right", new Vector2(0f, 0f), new Vector2(270f, 40f), new Vector2(210f, 210f), -90f, null, v => TouchControls.Right = v);
+        BuildJoystick(root);
 
-        // Педали и действия.
-        HoldButton(root, "Gas", new Vector2(1f, 0f), new Vector2(-40f, 40f), new Vector2(220f, 270f), 0f, Loc.T("touch.gas"), v => TouchControls.Gas = v);
-        HoldButton(root, "Brake", new Vector2(1f, 0f), new Vector2(-280f, 40f), new Vector2(180f, 180f), 180f, Loc.T("touch.brake"), v => TouchControls.Reverse = v);
-        HoldButton(root, "Handbrake", new Vector2(1f, 0f), new Vector2(-280f, 240f), new Vector2(180f, 90f), float.NaN, Loc.T("touch.handbrake"), v => TouchControls.Handbrake = v);
+        // Задний ход (выбраться из тупика) и ручник (занос).
+        HoldButton(root, "Brake", new Vector2(1f, 0f), new Vector2(-240f, 560f), new Vector2(170f, 120f), 180f, Loc.T("touch.brake"), v => TouchControls.Reverse = v);
+        HoldButton(root, "Handbrake", new Vector2(1f, 0f), new Vector2(-40f, 560f), new Vector2(170f, 120f), float.NaN, Loc.T("touch.handbrake"), v => TouchControls.Handbrake = v);
 
         // Слоты оружия - кнопки (раскладка - LayoutTouchWeapons). Пулемёт - кнопка "ОГОНЬ".
         if(rightBroadsideSlot == null && gunsSlot != null){
@@ -1194,6 +1195,33 @@ public class ArenaHUD : MonoBehaviour
         }else{
             MakeHold(gunsSlot, v => TouchControls.Fire = v);
         }
+    }
+
+    TouchJoystick touchStick;
+
+    // Невидимая зона на левой части экрана ловит касание, кольцо с ручкой показывает направление.
+    void BuildJoystick(RectTransform root)
+    {
+        Image zone = Img("Stick", root, null, new Color(0f, 0f, 0f, 0f));
+        zone.raycastTarget = true;
+        Vector2 corner = Vector2.zero, center = Vector2.one * 0.5f;
+        Image ring = Img("Base", zone.rectTransform, CircleSprite(), new Color(1f, 1f, 1f, 0.1f));
+        Place(ring.rectTransform, corner, corner, new Vector2(250f, 230f), new Vector2(280f, 280f));
+        ring.rectTransform.pivot = center;
+        Image edge = Img("Edge", ring.rectTransform, RingSprite(), new Color(1f, 1f, 1f, 0.35f));
+        Stretch(edge.rectTransform);
+        Image knob = Img("Knob", ring.rectTransform, CircleSprite(), new Color(1f, 1f, 1f, 0.55f));
+        Place(knob.rectTransform, center, center, Vector2.zero, new Vector2(130f, 130f));
+        touchStick = zone.gameObject.AddComponent<TouchJoystick>();
+        touchStick.zone = zone.rectTransform;
+        touchStick.baseRing = ring.rectTransform;
+        touchStick.knob = knob.rectTransform;
+        touchStick.radius = 115f;
+        touchStick.onHeld = v => {
+            knob.color = v ? new Color(AccentColor.r, AccentColor.g, AccentColor.b, 0.85f) : new Color(1f, 1f, 1f, 0.55f);
+            ring.color = new Color(1f, 1f, 1f, v ? 0.16f : 0.1f);
+        };
+        foreach(Image image in new[]{ ring, edge, knob }) image.raycastTarget = false;
     }
 
     static void MakeHold(WeaponSlot slot, System.Action<bool> onChanged)
@@ -1774,7 +1802,7 @@ public class ArenaHUD : MonoBehaviour
         string action = dir == 0 ? "drive" : dir > 0 ? "left" : "right";
         trainingHint.text = Loc.T("training." + action + (touchMode ? "_touch" : ""));
         if(touchRoot != null){
-            trainingHighlight.rectTransform.SetParent(touchRoot.Find(dir == 0 ? "Gas" : dir > 0 ? "Left" : "Right"), false);
+            trainingHighlight.rectTransform.SetParent(touchStick.baseRing, false);
             trainingHighlight.rectTransform.SetAsFirstSibling();
             Stretch(trainingHighlight.rectTransform, -6f);
         }
@@ -1789,7 +1817,7 @@ public class ArenaHUD : MonoBehaviour
         canvasRect.Find("Health Panel").gameObject.SetActive(false);
         jumpSlot.root.gameObject.SetActive(false);
         if(touchRoot != null){
-            foreach(Transform control in touchRoot) control.gameObject.SetActive(control.name == "Gas");
+            foreach(Transform control in touchRoot) control.gameObject.SetActive(control.name == "Stick");
         }
         Vector2 top = new Vector2(0.5f, 1f);
         trainingCard = Panel("Training", canvasRect, top, top, new Vector2(0f, -32f), new Vector2(800f, 140f));
@@ -1838,7 +1866,7 @@ public class ArenaHUD : MonoBehaviour
                 case ArenaTraining.Stage.Drive:
                     action = "drive";
                     key = "↑";
-                    if(touchRoot != null) target = touchRoot.Find("Gas") as RectTransform;
+                    if(touchRoot != null) target = touchStick.baseRing;
                     break;
                 case ArenaTraining.Stage.Chase:
                     action = "chase";
@@ -1874,9 +1902,7 @@ public class ArenaHUD : MonoBehaviour
                 ? new Color(0.33f, 0.05f, 0.02f, 0.94f) : PanelColor;
             TouchControls.ResetAll();
             if(touchRoot != null){
-                touchRoot.Find("Gas").gameObject.SetActive(step == ArenaTraining.Stage.Drive);
-                touchRoot.Find("Left").gameObject.SetActive(step == ArenaTraining.Stage.Drive);
-                touchRoot.Find("Right").gameObject.SetActive(step == ArenaTraining.Stage.Drive);
+                touchRoot.Find("Stick").gameObject.SetActive(step == ArenaTraining.Stage.Drive);
             }
             trainingHighlight.gameObject.SetActive(target != null);
             if(target != null){

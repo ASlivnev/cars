@@ -390,6 +390,8 @@ public class PrometeoCarController : MonoBehaviour
           bool left = Input.GetKey(KeyCode.LeftArrow) || TouchControls.Left;
           bool right = Input.GetKey(KeyCode.RightArrow) || TouchControls.Right;
           bool handbrake = Input.GetKey(KeyCode.Space) || TouchControls.Handbrake;
+          bool stick = !left && !right && TouchControls.StickActive && StickSteering(reverse);
+          if(stick && !reverse) gas = true;
 
           if(gas){
             CancelInvoke("DecelerateCar");
@@ -424,7 +426,7 @@ public class PrometeoCarController : MonoBehaviour
             InvokeRepeating("DecelerateCar", 0f, 0.1f);
             deceleratingCar = true;
           }
-          if(!left && !right && steeringAxis != 0f){
+          if(!left && !right && !stick && steeringAxis != 0f){
             ResetSteeringAngle();
           }
 
@@ -517,6 +519,28 @@ public class PrometeoCarController : MonoBehaviour
     //
     //STEERING METHODS
     //
+
+    // Джойстик задаёт направление на экране. Камера смотрит сверху и не вращается вместе с машиной,
+    // поэтому переводим его в мировое направление и рулим пропорционально углу до него.
+    // На заднем ходу руль обратный: к джойстику поворачивается корма.
+    Camera stickCamera;
+    bool StickSteering(bool reversing){
+      if(stickCamera == null) stickCamera = Camera.main;
+      if(stickCamera == null) return false;
+      Transform view = stickCamera.transform;
+      Vector3 forward = Vector3.ProjectOnPlane(view.forward, Vector3.up);
+      if(forward.sqrMagnitude < 0.01f) forward = Vector3.ProjectOnPlane(view.up, Vector3.up);
+      Vector3 screenRight = Vector3.ProjectOnPlane(view.right, Vector3.up).normalized;
+      Vector3 wanted = screenRight * TouchControls.Stick.x + forward.normalized * TouchControls.Stick.y;
+      Vector3 heading = reversing ? -transform.forward : transform.forward;
+      float angle = Vector3.SignedAngle(Vector3.ProjectOnPlane(heading, Vector3.up), wanted, Vector3.up);
+      float target = Mathf.Clamp(angle / 35f, -1f, 1f) * (reversing ? -1f : 1f);
+      steeringAxis = Mathf.MoveTowards(steeringAxis, target, Time.deltaTime * 10f * steeringSpeed);
+      var steeringAngle = steeringAxis * maxSteeringAngle;
+      frontLeftCollider.steerAngle = Mathf.Lerp(frontLeftCollider.steerAngle, steeringAngle, steeringSpeed);
+      frontRightCollider.steerAngle = Mathf.Lerp(frontRightCollider.steerAngle, steeringAngle, steeringSpeed);
+      return true;
+    }
 
     //The following method turns the front car wheels to the left. The speed of this movement will depend on the steeringSpeed variable.
     public void TurnLeft(){
