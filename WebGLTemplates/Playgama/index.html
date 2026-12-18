@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en-us">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="preconnect" href="https://bridge.playgama.com" />
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+    <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, user-scalable=no, shrink-to-fit=yes" />
+    <title>Wreckmageddon</title>
+    #if SHOW_DIAGNOSTICS
+    <link rel="stylesheet" href="<<<TemplateData/diagnostics.css>>>" />
+    <script src="<<<TemplateData/diagnostics.js>>>"></script>
+    #endif
+    <style>
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        overflow: hidden;
+      }
+      #unity-canvas {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      #diagnostics-icon {
+        position: fixed;
+        bottom: 10px;
+        right: 0;
+      }
+      .launch {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        background: radial-gradient(ellipse at 50% 40%, #1e2b3b, #060911 78%);
+      }
+      .track {
+        width: min(62vw, 480px);
+        background: #ffffff21;
+        transform: skewX(-22deg);
+      }
+      .track span {
+        display: block;
+        height: 8px;
+        transform-origin: left;
+        transform: scaleX(0);
+        background: #ff9e29;
+        transition: transform .15s;
+      }
+      .launch button {
+        margin-top: 24px;
+        padding: 14px 30px;
+        border: 0;
+        background: #ff9e29;
+        color: #10151b;
+        font: bold 18px Arial, sans-serif;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas
+      id="unity-canvas"
+      width="{{{ WIDTH }}}"
+      height="{{{ HEIGHT }}}"
+      tabindex="-1"
+      style="background: {{{ BACKGROUND_FILENAME ? 'url(\'Build/' + BACKGROUND_FILENAME.replace(/'/g, '%27') + '\') center / cover' : BACKGROUND_COLOR }}}"
+    ></canvas>
+    <div class="launch">
+      <div class="track" role="progressbar" aria-label="Loading" aria-valuenow="0"><span></span></div>
+      <button hidden type="button">Retry</button>
+    </div>
+    #if SHOW_DIAGNOSTICS
+    <div id="unity-footer">
+      <img id="diagnostics-icon" src="TemplateData/webmemd-icon.png" />
+    </div>
+    #endif
+    <script>
+      // Звук без треска. Unity в браузере сам считает громкость 3D-звука и каждый кадр резко
+      // переставляет её (и положение источника) - у быстро едущих рядом машин громкость скачет
+      // ступеньками, это слышно как треск. Здесь эти изменения плавные (~20 мс), а на общем выходе
+      // стоит ограничитель: много выстрелов и взрывов разом не перегружают звук до хрипа.
+      (function () {
+        var Ctx = window.AudioContext || window.webkitAudioContext;
+        var Base = window.BaseAudioContext || Ctx;
+        if (!Ctx || !window.AudioParam) return;
+        var valueDesc = Object.getOwnPropertyDescriptor(AudioParam.prototype, "value");
+        if (!valueDesc || !valueDesc.set) return;
+
+        Object.defineProperty(AudioParam.prototype, "value", {
+          configurable: true,
+          get: valueDesc.get,
+          set: function (v) {
+            var ctx = this.__smoothCtx;
+            // Первое значение (новый звук, новый источник) - сразу, плавно - только изменения.
+            if (!ctx || ctx.state !== "running" || !this.__smoothStarted) {
+              this.__smoothStarted = true;
+              valueDesc.set.call(this, v);
+              return;
+            }
+            try {
+              var t = ctx.currentTime;
+              this.cancelScheduledValues(t);
+              this.setTargetAtTime(v, t, 0.012);
+            } catch (e) { valueDesc.set.call(this, v); }
+          }
+        });
+        function smooth(ctx, params) {
+          for (var i = 0; i < params.length; i++) if (params[i]) params[i].__smoothCtx = ctx;
+        }
+
+        var createGain = Base.prototype.createGain;
+        Base.prototype.createGain = function () {
+          var node = createGain.apply(this, arguments);
+          smooth(this, [node.gain]);
+          return node;
+        };
+        var createPanner = Base.prototype.createPanner;
+        Base.prototype.createPanner = function () {
+          var node = createPanner.apply(this, arguments);
+          smooth(this, [node.positionX, node.positionY, node.positionZ]);
+          return node;
+        };
+
+        var destDesc = Object.getOwnPropertyDescriptor(Base.prototype, "destination");
+        if (destDesc && destDesc.get) {
+          Object.defineProperty(Base.prototype, "destination", {
+            configurable: true,
+            get: function () {
+              if (!this.__limiter) {
+                var limiter = this.createDynamicsCompressor();
+                limiter.threshold.value = -4;
+                limiter.knee.value = 4;
+                limiter.ratio.value = 16;
+                limiter.attack.value = 0.002;
+                limiter.release.value = 0.2;
+                limiter.connect(destDesc.get.call(this));
+                this.__limiter = limiter;
+              }
+              return this.__limiter;
+            }
+          });
+        }
+      })();
+    </script>
+    <script>
+      // Не раздуваем буфер до Retina/4K: ограничиваем число пикселей, а не размер окна.
+      (function () {
+        var isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
+          || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+        var lowPower = navigator.hardwareConcurrency <= 4 || navigator.deviceMemory <= 4;
+        var pixelBudget = lowPower ? (isMobile ? 960 * 540 : 1280 * 720)
+          : (isMobile ? 1280 * 720 : 1920 * 1080);
+        window.launchPixelRatio = Math.min(window.devicePixelRatio || 1, lowPower ? 1 : isMobile ? 1.25 : 1.5,
+          Math.sqrt(pixelBudget / Math.max(1, innerWidth * innerHeight)));
+        // Телефонам с ASTC - данные с текстурами ASTC (PlaygamaSetup кладёт их рядом как astc_*),
+        // остальным - DXT.
+        window.launchDataUrl = function (name) {
+          var gl = isMobile && document.createElement("canvas").getContext("webgl2");
+          var astc = gl && gl.getExtension("WEBGL_compressed_texture_astc");
+          return "Build/" + (astc ? "astc_" : "") + name;
+        };
+        var launch = document.querySelector(".launch");
+        var track = launch.querySelector(".track");
+        window.onLaunchProgress = function (progress) {
+          track.firstElementChild.style.transform = "scaleX(" + progress + ")";
+          track.setAttribute("aria-valuenow", Math.round(progress * 100));
+        };
+        window.onLaunchDone = function () { launch.remove(); };
+        window.onLaunchFailed = function () {
+          track.hidden = true;
+          var retry = launch.querySelector("button");
+          retry.textContent = /^ru/i.test(navigator.language) ? "Повторить загрузку" : "Retry loading";
+          retry.hidden = false;
+          retry.onclick = function () { location.reload(); };
+        };
+      })();
+    </script>
+    <script src="./playgama-bridge-unity.js"></script>
+  </body>
+</html>

@@ -12,6 +12,8 @@
     <type fullname="Garage/CarState" preserve="all"/>
     <type fullname="Garage/SaveData" preserve="all"/>
   </assembly>
+  <!-- Playgama Bridge: браузер вызывает методы модулей по имени (SendMessage из шаблона Playgama). -->
+  <assembly fullname="Playgama.Bridge" preserve="all"/>
   <!-- GameObject.CreatePrimitive добавляет коллайдер сам, в коде его типа нет - без этого
        Unity при вырезании движка (Strip Engine Code) выкидывает CapsuleCollider и др. -->
   <assembly fullname="UnityEngine.PhysicsModule">

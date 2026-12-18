@@ -1,3 +1,194 @@
+#if PLAYGAMA
+using System;
+using System.Collections.Generic;
+using Playgama;
+using Playgama.Modules.Advertisement;
+using Playgama.Modules.Platform;
+using UnityEngine;
+
+// Сборка для Playgama (флаг PLAYGAMA ставит PlaygamaSetup.ReleaseBuild): тот же интерфейс, что и
+// для CrazyGames ниже, поверх Playgama Bridge. Bridge инициализирует шаблон страницы ещё до запуска
+// Unity, поэтому здесь остаётся дочитать сохранения: хранилище площадки асинхронное, а игра читает
+// их синхронно - все ключи загружаются заранее, до Ready.
+public static class CrazyGamesBridge
+{
+    // Все ключи, которые игра хранит через GetString/SetString.
+    static readonly List<string> SavedKeys = new List<string>{ "arena_garage_v1", "arena.training.v5", "arena.bestKills.v1" };
+    static readonly Dictionary<string, string> saved = new Dictionary<string, string>();
+    static readonly List<Action> whenReady = new List<Action>();
+    static bool initStarted, levelStarted, gameplayRunning;
+
+    static bool Usable => Application.platform == RuntimePlatform.WebGLPlayer;
+
+    public static bool Ready { get; private set; } = Application.platform != RuntimePlatform.WebGLPlayer;
+
+    public static void Init()
+    {
+        Application.runInBackground = true;
+        if(initStarted || !Usable) return;
+        initStarted = true;
+        PlatformMuted = !Bridge.platform.isAudioEnabled;
+        Bridge.platform.audioStateChanged += enabled => {
+            if(PlatformMuted == !enabled) return;
+            PlatformMuted = !enabled;
+            PlatformMuteChanged?.Invoke();
+        };
+        Bridge.platform.pauseStateChanged += paused => { platformPaused = paused; ApplySuspend(); };
+        Bridge.advertisement.interstitialStateChanged += OnInterstitial;
+        Bridge.advertisement.rewardedStateChanged += OnRewarded;
+        Bridge.storage.Get(SavedKeys, (ok, values) => {
+            for(int i = 0; ok && values != null && i < values.Count && i < SavedKeys.Count; i++){
+                if(!string.IsNullOrEmpty(values[i])) saved[SavedKeys[i]] = values[i];
+            }
+            Ready = true;
+            Loc.Reset();   // язык площадки
+            Bridge.platform.SendMessage(PlatformMessage.GameReady);
+            foreach(Action action in whenReady.ToArray()) action();
+            whenReady.Clear();
+        });
+    }
+
+    public static bool PlatformMuted { get; private set; }
+    public static event Action PlatformMuteChanged;
+
+    public static string Locale => Usable ? Bridge.platform.language ?? "" : "";
+
+    public static bool IsMobileDevice
+    {
+        get
+        {
+            if(Usable){
+                var type = Bridge.device.type;
+                return type == Playgama.Modules.Device.DeviceType.Mobile || type == Playgama.Modules.Device.DeviceType.Tablet;
+            }
+            return Application.isMobilePlatform;
+        }
+    }
+
+    public static void WhenReady(Action action)
+    {
+        if(Ready) action();
+        else whenReady.Add(action);
+    }
+
+    // ------------------------------------------------------------------ события игры
+
+    public static void SetGameplay(bool running)
+    {
+        if(running == gameplayRunning || !Usable || !Ready) return;
+        gameplayRunning = running;
+        PlatformMessage message = running ? (levelStarted ? PlatformMessage.LevelResumed : PlatformMessage.LevelStarted) : PlatformMessage.LevelPaused;
+        levelStarted = true;
+        Bridge.platform.SendMessage(message);
+    }
+
+    public static void HappyTime() { }
+
+    // ------------------------------------------------------------------ пауза на время рекламы
+
+    // Реклама и сама площадка (вкладка скрыта) останавливают игру и звук. Время возвращается
+    // прежним: игра могла уже стоять на своей паузе.
+    static bool platformPaused, suspended;
+    static float savedTimeScale = 1f;
+    static bool savedAudioPause;
+
+    static void ApplySuspend()
+    {
+        bool suspend = platformPaused || AdInProgress;
+        if(suspend == suspended) return;
+        suspended = suspend;
+        if(suspend){
+            savedTimeScale = Time.timeScale;
+            savedAudioPause = AudioListener.pause;
+            Time.timeScale = 0f;
+            AudioListener.pause = true;
+        }else{
+            Time.timeScale = savedTimeScale;
+            AudioListener.pause = savedAudioPause;
+        }
+    }
+
+    // ------------------------------------------------------------------ реклама
+
+    public static bool RewardedAvailable => Usable && Ready && Bridge.advertisement.isRewardedSupported;
+    public static bool AdInProgress { get; private set; }
+
+    static Action interstitialDone, rewardedDone, rewardedFailed;
+    static bool rewardEarned;
+
+    public static void ShowBetweenRounds(Action continueGame)
+    {
+        if(AdInProgress) return;
+        if(!Usable || !Ready || !Bridge.advertisement.isInterstitialSupported){
+            continueGame();
+            return;
+        }
+        SetGameplay(false);
+        AdInProgress = true;
+        interstitialDone = continueGame;
+        Bridge.advertisement.ShowInterstitial();
+    }
+
+    static void OnInterstitial(InterstitialState state)
+    {
+        if(interstitialDone == null) return;
+        if(state == InterstitialState.Opened) ApplySuspend();
+        if(state != InterstitialState.Closed && state != InterstitialState.Failed) return;
+        Action done = interstitialDone;
+        interstitialDone = null;
+        AdInProgress = false;
+        ApplySuspend();
+        done();
+    }
+
+    public static void ShowRewarded(Action onReward, Action onFailed)
+    {
+        if(!RewardedAvailable || AdInProgress){
+            onFailed?.Invoke();
+            return;
+        }
+        AdInProgress = true;
+        SetGameplay(false);
+        rewardEarned = false;
+        rewardedDone = onReward;
+        rewardedFailed = onFailed;
+        Bridge.advertisement.ShowRewarded();
+    }
+
+    static void OnRewarded(RewardedState state)
+    {
+        if(rewardedDone == null && rewardedFailed == null) return;
+        if(state == RewardedState.Opened) ApplySuspend();
+        if(state == RewardedState.Rewarded) rewardEarned = true;
+        if(state != RewardedState.Closed && state != RewardedState.Failed) return;
+        Action done = rewardEarned ? rewardedDone : rewardedFailed;
+        rewardedDone = rewardedFailed = null;
+        AdInProgress = false;
+        ApplySuspend();
+        done?.Invoke();
+    }
+
+    // ------------------------------------------------------------------ сохранения
+
+    public static string GetString(string key, string defaultValue)
+    {
+        if(Usable) return saved.TryGetValue(key, out string value) ? value : defaultValue;
+        return PlayerPrefs.GetString(key, defaultValue);
+    }
+
+    public static void SetString(string key, string value)
+    {
+        if(Usable){
+            if(!SavedKeys.Contains(key)) Debug.LogWarning("CrazyGamesBridge: ключ не загружается при старте - " + key);
+            saved[key] = value;
+            Bridge.storage.Set(key, value);
+            return;
+        }
+        PlayerPrefs.SetString(key, value);
+        PlayerPrefs.Save();
+    }
+}
+#else
 using System;
 using System.Collections.Generic;
 using CrazyGames;
@@ -169,3 +360,4 @@ public static class CrazyGamesBridge
         PlayerPrefs.Save();
     }
 }
+#endif
