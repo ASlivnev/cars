@@ -11792,7 +11792,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: abc29c87e2de440858534bb227a3472b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CarJumpBooster
-  activateKey: 114
+  activateKey: 32
   jumpHeightInBodies: 4
   bodyHeight: 1
   maxUses: 1

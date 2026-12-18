@@ -99,7 +99,7 @@ pause.touch = Hold the arrows to steer. Tap a skill to use it.
 toast.streak = {0} IN A ROW  ·  {1} DESTROYED
 end.stats = Best kills per round: {0}   ·   This round’s top streak: {1}
 end.new_record = NEW RECORD: {0} KILLS   ·   TOP STREAK: {1}
-hud.controls_hint = ARROWS — DRIVE    SPACE — HANDBRAKE
+hud.controls_hint = ARROWS — DRIVE    SHIFT — HANDBRAKE    SPACE — JUMP
 hud.kmh = KM/H
 hud.radar = RADAR
 hud.radar_scout = SCOUT RADAR
@@ -125,6 +125,7 @@ touch.handbrake = HANDBRAKE
 touch.fire = FIRE
 key.lmb = LMB
 key.rmb = RMB
+key.space = SPACE
 
 # --- Pickups
 pickup.health = +{0}% DURABILITY

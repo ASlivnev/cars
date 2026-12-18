@@ -97,7 +97,7 @@ ability.siren.title = СИРЕНА
 ability.siren.description = СИРЕНА — ВРАГИ В ПАНИКЕ РАЗЪЕЗЖАЮТСЯ; ВАМПИРИЗМ: ПОЛОВИНА УРОНА ЛЕЧИТ
 
 # --- Интерфейс боя
-hud.controls_hint = СТРЕЛКИ — ЕЗДА    ПРОБЕЛ — РУЧНИК
+hud.controls_hint = СТРЕЛКИ — ЕЗДА    SHIFT — РУЧНИК    ПРОБЕЛ — ПРЫЖОК
 hud.kmh = КМ/Ч
 hud.radar = РАДАР
 hud.radar_scout = РАДАР РАЗВЕДЧИКА
@@ -123,6 +123,7 @@ touch.handbrake = РУЧНИК
 touch.fire = ОГОНЬ
 key.lmb = ЛКМ
 key.rmb = ПКМ
+key.space = ПРОБЕЛ
 
 # --- Бонусы
 pickup.health = +{0}% ПРОЧНОСТИ

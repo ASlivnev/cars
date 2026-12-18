@@ -8,7 +8,7 @@ using UnityEngine;
 public class CarJumpBooster : MonoBehaviour
 {
     [Tooltip("Клавиша активации прыжка")]
-    public KeyCode activateKey = KeyCode.R;
+    public KeyCode activateKey = KeyCode.Space;
     [Tooltip("На сколько высот собственного корпуса подпрыгивает машина")]
     public float jumpHeightInBodies = 4f;
     [Tooltip("Высота корпуса машины (метры) - используется для расчёта высоты прыжка (jumpHeightInBodies * bodyHeight). Если 0 - определяется автоматически в Awake() по размеру самого крупного меша машины, т.к. разные машины (Truck/F1/Lada/SportCar) сильно отличаются по размеру")]

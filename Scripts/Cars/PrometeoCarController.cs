@@ -389,7 +389,7 @@ public class PrometeoCarController : MonoBehaviour
           bool reverse = Input.GetKey(KeyCode.DownArrow) || TouchControls.Reverse;
           bool left = Input.GetKey(KeyCode.LeftArrow) || TouchControls.Left;
           bool right = Input.GetKey(KeyCode.RightArrow) || TouchControls.Right;
-          bool handbrake = Input.GetKey(KeyCode.Space) || TouchControls.Handbrake;
+          bool handbrake = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift) || TouchControls.Handbrake;
           bool stick = !left && !right && TouchControls.StickActive && StickSteering(reverse);
           if(stick && !reverse) gas = true;
 

@@ -1561,7 +1561,7 @@ public class ArenaHUD : MonoBehaviour
         nitroSlot = WeaponSlotUI(bar, 0, Loc.T("slot.nitro"), KeyName(playerNitro != null ? playerNitro.activateKey : KeyCode.Q), ArenaPickup.ColorOf(ArenaPickup.PickupType.Nitro));
         gunsSlot = WeaponSlotUI(bar, 1, Loc.T("slot.gun"), KeyName(playerGuns != null ? playerGuns.fireKey : KeyCode.LeftControl), ArenaPickup.ColorOf(ArenaPickup.PickupType.MachineGun));
         minesSlot = WeaponSlotUI(bar, 2, playerMines != null && playerMines.flatDamage > 0f ? Loc.T("slot.coffins") : Loc.T("slot.mines"), KeyName(playerMines != null ? playerMines.dropKey : KeyCode.F), ArenaPickup.ColorOf(ArenaPickup.PickupType.Mines));
-        jumpSlot = WeaponSlotUI(bar, 3, Loc.T("slot.jump"), KeyName(playerJump != null ? playerJump.activateKey : KeyCode.R), ArenaPickup.ColorOf(ArenaPickup.PickupType.Jump));
+        jumpSlot = WeaponSlotUI(bar, 3, Loc.T("slot.jump"), KeyName(playerJump != null ? playerJump.activateKey : KeyCode.Space), ArenaPickup.ColorOf(ArenaPickup.PickupType.Jump));
 
         // Особая способность машины (магнит, лёд...) - пятый слот; без неё бар из четырёх.
         playerAbility = playerCar != null ? playerCar.GetComponent<CarAbility>() : null;
@@ -2990,7 +2990,7 @@ public class ArenaHUD : MonoBehaviour
         switch(key){
             case KeyCode.LeftControl: case KeyCode.RightControl: return "CTRL";
             case KeyCode.LeftShift: case KeyCode.RightShift: return "SHIFT";
-            case KeyCode.Space: return "SPACE";
+            case KeyCode.Space: return Loc.T("key.space");
             case KeyCode.Mouse0: return Loc.T("key.lmb");
             case KeyCode.Mouse1: return Loc.T("key.rmb");
             default: return key.ToString().ToUpper();
