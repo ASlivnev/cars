@@ -65,6 +65,24 @@
     </style>
   </head>
   <body>
+    <script>
+      // Загрузчик Unity при запуске считает фатальной любую ошибку на странице и отменяет запуск.
+      // Ошибки не из файлов игры (SDK площадки, аналитика, расширения) только пишем в консоль.
+      (function () {
+        function foreign(e) {
+          var err = e.reason || e.error;
+          var where = (e.filename || "") + " " + (err && err.stack ? err.stack : "");
+          return where.indexOf("/Build/") < 0;
+        }
+        function guard(e) {
+          if (!foreign(e)) return;
+          console.warn("Ignored page error:", e.message || (e.reason && e.reason.message) || e.reason);
+          e.stopImmediatePropagation();
+        }
+        window.addEventListener("error", guard);
+        window.addEventListener("unhandledrejection", guard);
+      })();
+    </script>
     <canvas
       id="unity-canvas"
       width="{{{ WIDTH }}}"

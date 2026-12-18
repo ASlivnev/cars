@@ -40,21 +40,27 @@ public static class CrazyGamesBridge
         Debug.Log("CrazyGamesBridge: loading saves");
         Bridge.storage.Get(SavedKeys, (ok, values) => {
             Debug.Log("CrazyGamesBridge: saves loaded, ok=" + ok);
+            // Опоздавший ответ не затирает то, что игра уже успела сохранить сама.
             for(int i = 0; ok && values != null && i < values.Count && i < SavedKeys.Count; i++){
-                if(!string.IsNullOrEmpty(values[i])) saved[SavedKeys[i]] = values[i];
+                if(!string.IsNullOrEmpty(values[i]) && !saved.ContainsKey(SavedKeys[i])) saved[SavedKeys[i]] = values[i];
             }
+            if(Ready) Garage.Load();
             BecomeReady();
         });
         // Хранилище площадки может не ответить - игра всё равно стартует (с чистыми сохранениями).
         new GameObject("Bridge Storage Timeout").AddComponent<StorageTimeout>();
     }
 
+    // Реальное время: пока игрок выбирает машину, игровое время стоит (timeScale = 0).
     sealed class StorageTimeout : MonoBehaviour
     {
-        void Start() => Invoke(nameof(Expire), 6f);
-        void Expire()
+        float deadline;
+        void Start() => deadline = Time.realtimeSinceStartup + 3f;
+        void Update()
         {
-            if(!Ready) Debug.LogWarning("CrazyGamesBridge: хранилище Playgama не ответило за 6 с");
+            if(Ready){ Destroy(gameObject); return; }
+            if(Time.realtimeSinceStartup < deadline) return;
+            Debug.LogWarning("CrazyGamesBridge: хранилище Playgama не ответило за 3 с");
             BecomeReady();
             Destroy(gameObject);
         }

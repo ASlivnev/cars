@@ -48,6 +48,12 @@ public class TouchHoldButton : MonoBehaviour, IPointerDownHandler, IPointerUpHan
     public void OnPointerExit(PointerEventData eventData) => Set(false);
     void OnDisable() => Set(false);
 
+    // TouchControls.ResetAll (пауза, смена шага урока) не должен отпускать кнопку под пальцем.
+    void Update()
+    {
+        if(held) onChanged?.Invoke(true);
+    }
+
     void Set(bool value)
     {
         if(held == value) return;
@@ -111,6 +117,12 @@ public class TouchJoystick : MonoBehaviour, IPointerDownHandler, IDragHandler, I
 
     public void OnPointerUp(PointerEventData eventData) => Release();
     void OnDisable() => Release();
+
+    // Палец мог стоять неподвижно, пока TouchControls.ResetAll обнулял направление.
+    void Update()
+    {
+        if(held) TouchControls.Stick = knob.anchoredPosition / radius;
+    }
 
     void Release()
     {
