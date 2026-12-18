@@ -5,11 +5,11 @@ using UnityEditor.Build;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 
-// Подготовка проекта к выкладке на CrazyGames (рекомендации docs.crazygames.com/resources/optimization-tips):
+// Подготовка проекта к выкладке в веб (WebGL):
 //
 // 1. Настройки сборки WebGL - сцена Arena2, Brotli, "Disk Size with LTO", IL2CPP "Optimize for
 //    code size", .NET Standard, вырезание кода, WebAssembly 2023, кэширование, имена файлов-хеши,
-//    без заставки Unity, шаблон CrazyGames, без исключений со стектрейсом.
+//    без заставки Unity, шаблон Playgama, без исключений со стектрейсом.
 // 2. Текстуры моделей Meshy: внутри .glb они лежат несжатыми RGBA в 2048 - почти весь вес сборки.
 //    Каждую используемую текстуру выгружаем файлом (Assets/Arena/WebTextures; не больше 1024, цветные
 //    непрозрачные - JPG, остальные - PNG, чтобы не раздувать репозиторий) с обычным импортом
@@ -23,14 +23,14 @@ using UnityEngine.Experimental.Rendering;
 // 4. Рендер: для WebGL используется уровень качества Mobile - без HDR и без пост-обработки (её в
 //    игре нет, а шейдеры весят ~1 МБ); уровень PC в WebGL-сборку не попадает.
 //
-// Сама сборка - сборщиком CrazyGames SDK (ASTC-вариант для телефонов, отчёт о размере).
-public static class CrazyGamesSetup
+// Сама сборка - PlaygamaSetup.ReleaseBuild.
+public static class WebBuildSetup
 {
     const string GameScene = "Assets/Scenes/Arena2.unity";
     const string WebTexturesDir = "Assets/Arena/WebTextures";
-    static readonly string[] SkipFolders = { "Assets/CrazySDK", "Assets/TextMesh Pro", "Assets/_Recovery", "Assets/WebGLTemplates" };
+    static readonly string[] SkipFolders = { "Assets/TextMesh Pro", "Assets/_Recovery", "Assets/WebGLTemplates" };
 
-    [MenuItem("Tools/CrazyGames/1. Подготовить проект", priority = 1)]
+    [MenuItem("Tools/Playgama/Подготовить проект", priority = 2)]
     public static void PrepareProject()
     {
         ApplyBuildSettings();
@@ -39,14 +39,7 @@ public static class CrazyGamesSetup
         int textures = OptimizeTextures();
         int other = OptimizeOtherTextures();
         AssetDatabase.SaveAssets();
-        Debug.Log($"CrazyGamesSetup: проект готов. Текстур из моделей переключено в материалах: {textures}, прочих текстур сжато: {other}, звуков перенастроено: {audio}");
-    }
-
-    [MenuItem("Tools/CrazyGames/2. Релизная сборка (с мобильной версией)", priority = 2)]
-    public static void ReleaseBuild()
-    {
-        PrepareProject();
-        new CrazyGames.Builder().DoReleaseBuild(new CrazyGames.AdditionalBuildOptions{ supportsMobile = true });
+        Debug.Log($"WebBuildSetup: проект готов. Текстур из моделей переключено в материалах: {textures}, прочих текстур сжато: {other}, звуков перенастроено: {audio}");
     }
 
     // ------------------------------------------------------------------ настройки сборки
@@ -61,15 +54,16 @@ public static class CrazyGamesSetup
         PlayerSettings.SetIl2CppCodeGeneration(webgl, Il2CppCodeGeneration.OptimizeSize);
         PlayerSettings.stripEngineCode = true;
         // Игра грузится и доходит до готовности, даже если вкладка/окно не в фокусе (требование
-        // CrazyGames): без этого Unity в браузере засыпает, пока игрок не кликнет по игре.
+        // площадок): без этого Unity в браузере засыпает, пока игрок не кликнет по игре.
         PlayerSettings.runInBackground = true;
         PlayerSettings.mipStripping = true;
         PlayerSettings.SplashScreen.show = false;
         PlayerSettings.SplashScreen.showUnityLogo = false;
 
-        PlayerSettings.WebGL.template = "PROJECT:CrazyGames";
+        PlayerSettings.WebGL.template = "PROJECT:Playgama";
         PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Brotli;
-        PlayerSettings.WebGL.decompressionFallback = false;
+        // Хостинг площадок не всегда отдаёт Content-Encoding: br - Unity распакует сама.
+        PlayerSettings.WebGL.decompressionFallback = true;
         PlayerSettings.WebGL.dataCaching = true;
         PlayerSettings.WebGL.nameFilesAsHashes = true;
         PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.ExplicitlyThrownExceptionsOnly;
@@ -108,10 +102,10 @@ public static class CrazyGamesSetup
     static void SetProperty(string assetPath, string property, System.Action<SerializedProperty> set)
     {
         Object asset = AssetDatabase.LoadMainAssetAtPath(assetPath);
-        if(asset == null){ Debug.LogWarning("CrazyGamesSetup: нет " + assetPath); return; }
+        if(asset == null){ Debug.LogWarning("WebBuildSetup: нет " + assetPath); return; }
         var so = new SerializedObject(asset);
         SerializedProperty p = so.FindProperty(property);
-        if(p == null){ Debug.LogWarning($"CrazyGamesSetup: у {assetPath} нет поля {property}"); return; }
+        if(p == null){ Debug.LogWarning($"WebBuildSetup: у {assetPath} нет поля {property}"); return; }
         set(p);
         if(so.ApplyModifiedPropertiesWithoutUndo()) EditorUtility.SetDirty(asset);
     }

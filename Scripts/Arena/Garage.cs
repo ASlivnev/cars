@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-// Гараж игрока: какие машины ему доступны. Сохраняется между запусками (CrazyGamesBridge).
+// Гараж игрока: какие машины ему доступны. Сохраняется между запусками (PlatformBridge).
 //
 // - Запорожец (FreeCar) открыт всегда.
 // - Остальные закрыты, пока игрок не уничтожит такую машину в бою - она становится трофеем и
@@ -35,7 +35,7 @@ public static class Garage
         public string selected = FreeCar;
     }
 
-    const string SaveKey = "arena_garage_v1";
+    public const string SaveKey = "arena_garage_v1";
     static SaveData data;
     static float unsavedTime;
 
@@ -57,7 +57,7 @@ public static class Garage
     // Перечитать сохранение (после инициализации SDK - данные площадки становятся доступны).
     public static void Load()
     {
-        string json = CrazyGamesBridge.GetString(SaveKey, "");
+        string json = PlatformBridge.GetString(SaveKey, "");
         data = null;
         if(!string.IsNullOrEmpty(json)){
             try{ data = JsonUtility.FromJson<SaveData>(json); }
@@ -70,7 +70,7 @@ public static class Garage
     static void Save()
     {
         unsavedTime = 0f;
-        CrazyGamesBridge.SetString(SaveKey, JsonUtility.ToJson(Data));
+        PlatformBridge.SetString(SaveKey, JsonUtility.ToJson(Data));
     }
 
     static CarState Find(string car, bool create)

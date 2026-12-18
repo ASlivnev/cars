@@ -4,12 +4,9 @@ using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
 
-// Сборка для Playgama: та же игра и те же оптимизации, что для CrazyGames (CrazyGamesSetup), но с
-// шаблоном Assets/WebGLTemplates/Playgama и флагом PLAYGAMA - CrazyGamesBridge работает через
-// Playgama Bridge. Флаг передаётся только этой сборке, проект остаётся настроенным на CrazyGames.
-//
-// Две сборки, как у CrazyGames: ASTC (телефоны) - только файл данных, он кладётся рядом как
-// Build/astc_*.data.br; основная - DXT. Шаблон выбирает данные по поддержке ASTC.
+// Релизная сборка для Playgama: оптимизации WebBuildSetup и шаблон Assets/WebGLTemplates/Playgama.
+// Две сборки: ASTC (телефоны) - только файл данных, он кладётся рядом как Build/astc_*.data;
+// основная - DXT. Шаблон выбирает данные по поддержке ASTC.
 public static class PlaygamaSetup
 {
     public const string OutputPath = "Builds/PlaygamaRelease";
@@ -17,17 +14,13 @@ public static class PlaygamaSetup
     [MenuItem("Tools/Playgama/Релизная сборка", priority = 1)]
     public static void ReleaseBuild()
     {
-        CrazyGamesSetup.PrepareProject();
-        PlayerSettings.WebGL.template = "PROJECT:Playgama";
-        // Хостинг площадок не всегда отдаёт Content-Encoding: br - Unity распакует сама.
-        PlayerSettings.WebGL.decompressionFallback = true;
+        WebBuildSetup.PrepareProject();
         WebGLTextureSubtarget subtarget = EditorUserBuildSettings.webGLBuildSubtarget;
         string astcPath = OutputPath + "_astc";
         try{
             var options = new BuildPlayerOptions{
                 scenes = new[]{ "Assets/Scenes/Arena2.unity" },
                 target = BuildTarget.WebGL,
-                extraScriptingDefines = new[]{ "PLAYGAMA" },
             };
             EditorUserBuildSettings.webGLBuildSubtarget = WebGLTextureSubtarget.ASTC;
             options.locationPathName = astcPath;
@@ -43,8 +36,6 @@ public static class PlaygamaSetup
         }finally{
             if(Directory.Exists(astcPath)) Directory.Delete(astcPath, true);
             EditorUserBuildSettings.webGLBuildSubtarget = subtarget;
-            PlayerSettings.WebGL.template = "PROJECT:CrazyGames";
-            PlayerSettings.WebGL.decompressionFallback = false;
             AssetDatabase.SaveAssets();
         }
     }

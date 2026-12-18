@@ -156,13 +156,13 @@ public class GameManager : MonoBehaviour
 
     public void RestartScene()
     {
-        if(restarting || CrazyGamesBridge.AdInProgress) return;
+        if(restarting || PlatformBridge.AdInProgress) return;
         restarting = true;
         void Reload(){
             if(this != null) SceneManager.LoadScene(gameObject.scene.buildIndex);
         }
         if(ArenaRound.Instance != null && ArenaRound.Instance.IsOver)
-            CrazyGamesBridge.ShowBetweenRounds(Reload);
+            PlatformBridge.ShowBetweenRounds(Reload);
         else Reload();
     }
 }

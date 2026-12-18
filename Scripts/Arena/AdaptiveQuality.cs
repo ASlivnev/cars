@@ -55,10 +55,10 @@ public class AdaptiveQuality : MonoBehaviour
         }
         if(sun != null) sunShadows = sun.shadows;
 
-        // Тип устройства на CrazyGames известен после инициализации SDK.
-        CrazyGamesBridge.WhenReady(() => {
+        // Тип устройства площадка сообщает после инициализации (PlatformBridge).
+        PlatformBridge.WhenReady(() => {
             if(this == null) return;
-            mobilePreset = CrazyGamesBridge.IsMobileDevice || Application.isMobilePlatform;
+            mobilePreset = PlatformBridge.IsMobileDevice || Application.isMobilePlatform;
             Apply();
         });
     }
@@ -102,7 +102,7 @@ public class AdaptiveQuality : MonoBehaviour
 
     void Update()
     {
-        if(!CrazyGamesBridge.Ready) return;
+        if(!PlatformBridge.Ready) return;
         // Меряем только сам бой: на экране выбора, в паузе, после раунда и в фоне - нет.
         ArenaRound round = ArenaRound.Instance;
         bool fighting = Time.timeScale > 0f && Application.isFocused && (round == null || (!round.AwaitingPlayerSelection && !round.IsOver));

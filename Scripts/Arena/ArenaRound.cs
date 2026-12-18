@@ -70,13 +70,13 @@ public class ArenaRound : MonoBehaviour
 
     public void SetPaused(bool paused)
     {
-        if(Paused == paused || AwaitingPlayerSelection || IsOver || CrazyGamesBridge.AdInProgress) return;
+        if(Paused == paused || AwaitingPlayerSelection || IsOver || PlatformBridge.AdInProgress) return;
         Paused = paused;
         TouchControls.ResetAll();
         bool frozen = paused || (Training != null && Training.Frozen);
         Time.timeScale = frozen ? 0f : 1f;
         AudioListener.pause = frozen;
-        if(paused) CrazyGamesBridge.SetGameplay(false);
+        if(paused) PlatformBridge.SetGameplay(false);
     }
     // Раунд ещё не начался: игра на паузе, ArenaHUD показывает выбор машины.
     public bool AwaitingPlayerSelection { get; private set; }
@@ -107,7 +107,7 @@ public class ArenaRound : MonoBehaviour
     {
         Instance = this;
         TimeLeft = roundDuration;
-        CrazyGamesBridge.Init();
+        PlatformBridge.Init();
         Garage.ResetRound();
         CarHealth.AnyDied += OnAnyDied;
 
@@ -160,7 +160,7 @@ public class ArenaRound : MonoBehaviour
     void OnDestroy()
     {
         CarHealth.AnyDied -= OnAnyDied;
-        CrazyGamesBridge.SetGameplay(false);
+        PlatformBridge.SetGameplay(false);
         if(AwaitingPlayerSelection || Paused){
             Time.timeScale = 1f;
             AudioListener.pause = false;
@@ -238,7 +238,7 @@ public class ArenaRound : MonoBehaviour
         if(IsOver || AwaitingPlayerSelection || Paused) return;
         if(Training != null){
             ArenaTraining.Stage step = Training.Step;
-            CrazyGamesBridge.SetGameplay(!Training.Frozen && step != ArenaTraining.Stage.Countdown && step != ArenaTraining.Stage.Complete);
+            PlatformBridge.SetGameplay(!Training.Frozen && step != ArenaTraining.Stage.Countdown && step != ArenaTraining.Stage.Complete);
             return;
         }
 
@@ -272,7 +272,7 @@ public class ArenaRound : MonoBehaviour
         Entry player = PlayerEntry;
         bool playerAlive = player != null && player.health != null && !player.health.isDead;
         if(playerAlive) Garage.Tick(player.name, Time.deltaTime);
-        CrazyGamesBridge.SetGameplay(playerAlive);
+        PlatformBridge.SetGameplay(playerAlive);
     }
 
     Entry PlayerEntry => entries.Find(e => e.isPlayer);
@@ -346,7 +346,7 @@ public class ArenaRound : MonoBehaviour
             return;
         }
         if(!Garage.TryAddTrophy(victim.gameObject.name)) return;
-        CrazyGamesBridge.HappyTime();
+        PlatformBridge.HappyTime();
         TrophyEarned?.Invoke(victim.gameObject.name);
     }
 
@@ -424,7 +424,7 @@ public class ArenaRound : MonoBehaviour
     void EndRound()
     {
         IsOver = true;
-        CrazyGamesBridge.SetGameplay(false);
+        PlatformBridge.SetGameplay(false);
         foreach(PrometeoCarController car in PrometeoCarController.AllCars.ToArray()){
             if(car == null) continue;
             EnemyCarAI ai = car.GetComponent<EnemyCarAI>();

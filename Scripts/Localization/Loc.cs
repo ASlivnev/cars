@@ -17,9 +17,9 @@ using UnityEngine;
 // шрифт с этими символами в цепочке запасных шрифтов TextMesh Pro.
 // Ключа нет в выбранном языке - берётся английский (основной язык игры), нет и там - сам ключ.
 //
-// Язык - по данным CrazyGames SDK (CrazySDK.User.SystemInfo.locale, "ru-RU" -> ru.txt); нет
+// Язык - по данным площадки (PlatformBridge.Locale, "ru" -> ru.txt); нет
 // файла для этого языка - английский. Вне площадки (SDK нет) - язык системы. Поэтому интерфейс
-// строится только после инициализации SDK (ArenaHUD), а CrazyGamesBridge при готовности SDK
+// строится только после инициализации SDK (ArenaHUD), а PlatformBridge при готовности SDK
 // сбрасывает язык (Reset), если к текстам обратились раньше.
 public static class Loc
 {
@@ -86,7 +86,7 @@ public static class Loc
 
     static string PickLanguage()
     {
-        string locale = CrazyGamesBridge.Locale;   // "ru-RU", "pt-BR", "zh-TW"...
+        string locale = PlatformBridge.Locale;   // "ru-RU", "pt-BR", "zh-TW"...
         if(!string.IsNullOrEmpty(locale)){
             string full = locale.Replace('_', '-').ToLowerInvariant();
             if(Exists(full)) return full;            // zh-tw.txt

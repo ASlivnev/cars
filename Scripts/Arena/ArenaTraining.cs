@@ -23,7 +23,7 @@ public sealed class ArenaTraining : MonoBehaviour
     AudioSource chime;
     const RigidbodyConstraints Lane = RigidbodyConstraints.FreezeRotation | RigidbodyConstraints.FreezePositionX;
     const RigidbodyConstraints Parked = Lane | RigidbodyConstraints.FreezePositionZ;
-    public static bool Needed => CrazyGamesBridge.GetString(SaveKey, "") != "done";
+    public static bool Needed => PlatformBridge.GetString(SaveKey, "") != "done";
     public static bool ShowPrize { get; private set; }
     public static void ClearPrize() => ShowPrize = false;
 
@@ -96,7 +96,7 @@ public sealed class ArenaTraining : MonoBehaviour
         jump = GetComponent<CarJumpBooster>();
         if(jump != null) jump.enabled = false;
         body.constraints = Parked;
-        CrazyGamesBridge.SetGameplay(false);
+        PlatformBridge.SetGameplay(false);
         TouchControls.ResetAll();
     }
 
@@ -169,14 +169,14 @@ public sealed class ArenaTraining : MonoBehaviour
         Enter(stage);
         Time.timeScale = 0f;
         AudioListener.pause = true;
-        CrazyGamesBridge.SetGameplay(false);
+        PlatformBridge.SetGameplay(false);
     }
 
     void Resume()
     {
         Time.timeScale = 1f;
         AudioListener.pause = false;
-        CrazyGamesBridge.SetGameplay(true);
+        PlatformBridge.SetGameplay(true);
     }
 
     void FixedUpdate()
@@ -186,7 +186,7 @@ public sealed class ArenaTraining : MonoBehaviour
             case Stage.Countdown:
                 if(stageTime < CountdownSeconds) break;
                 body.constraints = RigidbodyConstraints.FreezeRotation;
-                CrazyGamesBridge.SetGameplay(true);
+                PlatformBridge.SetGameplay(true);
                 Celebrate("training.go");
                 Enter(Stage.Drive);
                 break;
@@ -402,9 +402,9 @@ public sealed class ArenaTraining : MonoBehaviour
         Celebrate("training.cheer_trophy");
         guns.enabled = false;
         Garage.TryAddTrophy(Prize);
-        CrazyGamesBridge.SetString(SaveKey, "done");
-        CrazyGamesBridge.SetGameplay(false);
-        CrazyGamesBridge.HappyTime();
+        PlatformBridge.SetString(SaveKey, "done");
+        PlatformBridge.SetGameplay(false);
+        PlatformBridge.HappyTime();
     }
 
     public void Leave()
@@ -412,10 +412,10 @@ public sealed class ArenaTraining : MonoBehaviour
         if(leaving) return;
         leaving = true;
         ShowPrize = Step == Stage.Complete;
-        if(!ShowPrize) CrazyGamesBridge.SetString(SaveKey, "done");
+        if(!ShowPrize) PlatformBridge.SetString(SaveKey, "done");
         Time.timeScale = 1f;
         AudioListener.pause = false;
-        CrazyGamesBridge.SetGameplay(false);
+        PlatformBridge.SetGameplay(false);
         TouchControls.ResetAll();
         SceneManager.LoadScene(gameObject.scene.buildIndex);
     }

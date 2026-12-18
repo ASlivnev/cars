@@ -36,7 +36,7 @@ public class CarPreviewStage : MonoBehaviour
     void Build(int width, int height)
     {
         var descriptor = new RenderTextureDescriptor(width, height, RenderTextureFormat.ARGB32, 24);
-        descriptor.msaaSamples = CrazyGamesBridge.IsMobileDevice ? 2 : 4;
+        descriptor.msaaSamples = PlatformBridge.IsMobileDevice ? 2 : 4;
         descriptor.msaaSamples = SystemInfo.GetRenderTextureSupportedMSAASampleCount(descriptor);
         Texture = new RenderTexture(descriptor){ name = "Car Preview" };
 

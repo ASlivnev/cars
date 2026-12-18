@@ -172,7 +172,7 @@ public class ArenaHUD : MonoBehaviour
         DetectTouchMode();
         TouchControls.ResetAll();
 
-        // Пока CrazyGames SDK не готов и гаража нет - заставка во весь экран, а не голый город.
+        // Пока площадка не готова и гаража нет - заставка во весь экран, а не голый город.
         if(ArenaRound.Instance != null && ArenaRound.Instance.AwaitingPlayerSelection) BuildLoadingCover();
         EnsureEventSystem();
         BuildMuteButton();
@@ -188,9 +188,9 @@ public class ArenaHUD : MonoBehaviour
         ArenaRound.PlayerSelected += OnPlayerSelected;
         ArenaRound.PlayerSwitched += OnPlayerSwitched;
         ArenaRound.TrophyEarned += OnTrophyEarned;
-        CrazyGamesBridge.PlatformMuteChanged += ApplyMute;
-        // Тексты интерфейса - на языке игрока, а его сообщает CrazyGames SDK: строим после его готовности.
-        CrazyGamesBridge.WhenReady(BuildHud);
+        PlatformBridge.PlatformMuteChanged += ApplyMute;
+        // Тексты интерфейса - на языке игрока, а его сообщает площадка: строим после её готовности.
+        PlatformBridge.WhenReady(BuildHud);
     }
 
     void BuildHud()
@@ -218,7 +218,7 @@ public class ArenaHUD : MonoBehaviour
         ArenaRound.PlayerSelected -= OnPlayerSelected;
         ArenaRound.PlayerSwitched -= OnPlayerSwitched;
         ArenaRound.TrophyEarned -= OnTrophyEarned;
-        CrazyGamesBridge.PlatformMuteChanged -= ApplyMute;
+        PlatformBridge.PlatformMuteChanged -= ApplyMute;
         if(playerRing != null) Destroy(playerRing.transform.parent.gameObject);
     }
 
@@ -228,7 +228,7 @@ public class ArenaHUD : MonoBehaviour
     {
         if(ArenaRound.Instance != null && ArenaRound.Instance.AwaitingPlayerSelection){
             // Гараж читается из сохранений площадки - только после инициализации SDK.
-            CrazyGamesBridge.WhenReady(() => {
+            PlatformBridge.WhenReady(() => {
                 Garage.Load();
                 DetectTouchMode();
                 if(ArenaTraining.ShowPrize){
@@ -242,7 +242,7 @@ public class ArenaHUD : MonoBehaviour
             });
             return;
         }
-        CrazyGamesBridge.WhenReady(() => BuildPlayerUI(null));
+        PlatformBridge.WhenReady(() => BuildPlayerUI(null));
     }
 
     void OnPlayerSelected(PrometeoCarController selected)
@@ -688,9 +688,9 @@ public class ArenaHUD : MonoBehaviour
 
         bool canWatch = status == Garage.Status.Cooldown;
         adButton.gameObject.SetActive(canWatch);
-        adButton.GetComponent<Button>().interactable = CrazyGamesBridge.RewardedAvailable && !CrazyGamesBridge.AdInProgress;
+        adButton.GetComponent<Button>().interactable = PlatformBridge.RewardedAvailable && !PlatformBridge.AdInProgress;
         selectionAdNote.gameObject.SetActive(canWatch);
-        if(canWatch && selectionAdNote.text == "") selectionAdNote.text = Loc.T(CrazyGamesBridge.RewardedAvailable ? "ad.note" : "ad.unavailable");
+        if(canWatch && selectionAdNote.text == "") selectionAdNote.text = Loc.T(PlatformBridge.RewardedAvailable ? "ad.note" : "ad.unavailable");
 
         for(int i = 0; i < selectionDots.Count; i++){
             bool dotUsable = Garage.IsUsable(selectionCars[i].name);
@@ -703,7 +703,7 @@ public class ArenaHUD : MonoBehaviour
     {
         if(selectionCars.Count == 0) return;
         string car = selectionCars[selectionIndex].name;
-        CrazyGamesBridge.ShowRewarded(
+        PlatformBridge.ShowRewarded(
             () => {
                 Garage.UnlockByAd(car);
                 if(selectionAdNote != null) selectionAdNote.text = "";
@@ -929,10 +929,10 @@ public class ArenaHUD : MonoBehaviour
         ApplyMute();
     }
 
-    // Звук выключен кнопкой игры или настройкой игрока на CrazyGames.
+    // Звук выключен кнопкой игры или настройкой площадки.
     void ApplyMute()
     {
-        bool muted = Muted || CrazyGamesBridge.PlatformMuted;
+        bool muted = Muted || PlatformBridge.PlatformMuted;
         AudioListener.volume = muted ? 0f : 1f;
         if(muteIcon != null){
             muteIcon.sprite = SpeakerSprite(!muted);
@@ -970,12 +970,12 @@ public class ArenaHUD : MonoBehaviour
     // справа - кнопки оружия под большой палец: слоты оружия переезжают из нижней панели к правому
     // краю (со своими счётчиками), пулемёт - большая кнопка огня, выше - задний ход и ручник. Прочность переезжает наверх под таймер, спидометр - под радар, подсказки клавиш скрываются.
 
-    // Экранные кнопки - только на телефоне и планшете. На CrazyGames тип устройства берём у площадки
-    // (CrazyGamesBridge.IsMobileDevice), а не по наличию сенсорного экрана: у многих ноутбуков он
+    // Экранные кнопки - только на телефоне и планшете. Тип устройства берём у площадки
+    // (PlatformBridge.IsMobileDevice), а не по наличию сенсорного экрана: у многих ноутбуков он
     // тоже есть, и им кнопки не нужны.
     void DetectTouchMode()
     {
-        bool touch = forceTouchControls || CrazyGamesBridge.IsMobileDevice;
+        bool touch = forceTouchControls || PlatformBridge.IsMobileDevice;
         if(touch && !touchMode) SetupMobileScreen();
         touchMode = touch;
     }
@@ -990,7 +990,7 @@ public class ArenaHUD : MonoBehaviour
         Screen.orientation = ScreenOrientation.AutoRotation;
         Screen.sleepTimeout = SleepTimeout.NeverSleep;
         // В браузере частотой кадров управляет сам браузер - targetFrameRate там только мешает
-        // (рекомендация CrazyGames). В нативной мобильной сборке - 60.
+        // В нативной мобильной сборке - 60.
         if(Application.platform != RuntimePlatform.WebGLPlayer) Application.targetFrameRate = 60;
     }
 
@@ -1023,7 +1023,7 @@ public class ArenaHUD : MonoBehaviour
     }
 
     // Отступы безопасной зоны экрана (вырез камеры, скруглённые углы, полоска жестов) в единицах
-    // canvas: в приложении CrazyGames игра идёт на весь экран телефона. Элементы у края сдвигаются
+    // canvas: в мобильных приложениях площадок игра идёт на весь экран телефона. Элементы у края сдвигаются
     // внутрь на отступ своей стороны.
     Vector4 safeInsets;   // слева, справа, снизу, сверху
     Rect lastSafeArea;
@@ -1667,7 +1667,7 @@ public class ArenaHUD : MonoBehaviour
     {
         if(Input.GetKeyDown(KeyCode.M)) ToggleMute();
         if(loadingBar != null) loadingBar.anchoredPosition = new Vector2(220f * Mathf.Sin(Time.unscaledTime * 4f), 0f);
-        if(canvasRect == null) return;   // интерфейс ещё не построен - ждём CrazyGames SDK
+        if(canvasRect == null) return;   // интерфейс ещё не построен - ждём площадку
         UpdateScreenLayout();
 
         // Пока идёт выбор машины, игрока ещё нет - работает только экран выбора. Гараж посреди
@@ -2174,7 +2174,7 @@ public class ArenaHUD : MonoBehaviour
     void TogglePause()
     {
         ArenaRound round = ArenaRound.Instance;
-        if(round == null || round.IsOver || selectionScreen != null || pauseScreen == null || CrazyGamesBridge.AdInProgress) return;
+        if(round == null || round.IsOver || selectionScreen != null || pauseScreen == null || PlatformBridge.AdInProgress) return;
         if(training != null && training.Step == ArenaTraining.Stage.Complete && !round.Paused) return;
         round.SetPaused(!round.Paused);
         EventSystem.current?.SetSelectedGameObject(null);
@@ -2549,11 +2549,11 @@ public class ArenaHUD : MonoBehaviour
         int kills = playerPlace > 0 ? standings[playerPlace - 1].frags : 0;
         const string recordKey = "arena.bestKills.v1";
         int record = 0;
-        int.TryParse(CrazyGamesBridge.GetString(recordKey, "0"), out record);
+        int.TryParse(PlatformBridge.GetString(recordKey, "0"), out record);
         bool newRecord = kills > record;
         if(newRecord){
             record = kills;
-            CrazyGamesBridge.SetString(recordKey, record.ToString());
+            PlatformBridge.SetString(recordKey, record.ToString());
         }
         string summary = Loc.F(newRecord ? "end.new_record" : "end.stats", record, bestStreak);
         TMP_Text subtitle = Txt("Subtitle", card, summary, 22, newRecord ? AccentColor : Color.white, TextAlignmentOptions.Center);
