@@ -1112,7 +1112,7 @@ public class ArenaHUD : MonoBehaviour
             Put(trainingCard, top, new Vector2(0f, portrait ? -122f : -24f));
             Put(muteButton, topRight, new Vector2(-24f, -24f));
             Put(pauseButton, topRight, new Vector2(-110f, -24f));
-            if(!touchMode) weaponsBar.sizeDelta = new Vector2(3 * 150f + 2 * 14f, 104f);
+            if(!touchMode) weaponsBar.sizeDelta = new Vector2(4 * 150f + 3 * 14f, 104f);
         }
 
         // Экран гибели: в узком экране - помельче, чтобы кнопки и надписи влезли по ширине.
@@ -1796,6 +1796,7 @@ public class ArenaHUD : MonoBehaviour
             local.y = Mathf.Min(local.y, cardBottom - 40f);
             checkpointBadge.rectTransform.anchoredPosition = local;
         }
+        if(training.Step == ArenaTraining.Stage.Countdown) return;
         int dir = training.TurnHint;
         if(dir == shownDirection) return;
         shownDirection = dir;
@@ -1836,6 +1837,7 @@ public class ArenaHUD : MonoBehaviour
             new Vector2(0f, -140f), new Vector2(500f, 90f), 29, lesson.Leave, out _);
         trainingContinue.gameObject.SetActive(false);
         trainingHighlight = Img("Guide", canvasRect, RoundedSprite(), AccentColor);
+        BuildKeyPrompt();
         BuildCourse();
         ApplyLayout();
         UpdateTraining();
@@ -1848,7 +1850,9 @@ public class ArenaHUD : MonoBehaviour
             shownStep = step;
             bool complete = step == ArenaTraining.Stage.Complete;
             trainingTitle.text = complete ? Loc.T("trophy.title") : Loc.F("training.level", TrainingNumber(step));
-            weaponsBar.gameObject.SetActive(step != ArenaTraining.Stage.Drive && !complete);
+            bool driving = step == ArenaTraining.Stage.Countdown || step == ArenaTraining.Stage.Drive;
+            weaponsBar.gameObject.SetActive(!driving && !complete);
+            jumpSlot.root.gameObject.SetActive(!driving && playerJump != null);
             trainingSkip.gameObject.SetActive(!complete);
             trainingContinue.gameObject.SetActive(complete);
             pauseButton.gameObject.SetActive(!complete);
@@ -1856,6 +1860,7 @@ public class ArenaHUD : MonoBehaviour
                 trainingHint.text = Loc.T("training.reward");
                 trainingTitle.color = new Color(1f, 0.84f, 0.28f);
                 trainingHighlight.gameObject.SetActive(false);
+                ShowKeys(null, null);
                 weaponsBar.gameObject.SetActive(false);
                 if(touchRoot != null) touchRoot.gameObject.SetActive(false);
                 return;
@@ -1863,10 +1868,28 @@ public class ArenaHUD : MonoBehaviour
             RectTransform target = null;
             string action, key;
             switch(step){
+                case ArenaTraining.Stage.Countdown:
+                    action = "countdown";
+                    key = "";
+                    ShowKeys("training.hold", null, Cap("←", KeyCode.LeftArrow), Cap("↑", KeyCode.UpArrow), Cap("→", KeyCode.RightArrow));
+                    if(touchRoot != null) target = touchStick.baseRing;
+                    break;
                 case ArenaTraining.Stage.Drive:
                     action = "drive";
                     key = "↑";
+                    ShowKeys("training.hold", touchStick != null ? touchStick.baseRing : null, Cap("←", KeyCode.LeftArrow), Cap("↑", KeyCode.UpArrow), Cap("→", KeyCode.RightArrow));
                     if(touchRoot != null) target = touchStick.baseRing;
+                    break;
+                case ArenaTraining.Stage.Approach:
+                case ArenaTraining.Stage.Flight:
+                    action = step == ArenaTraining.Stage.Approach ? "approach" : "flight";
+                    key = "";
+                    break;
+                case ArenaTraining.Stage.Leap:
+                    action = "leap";
+                    key = KeyName(playerJump.activateKey);
+                    target = jumpSlot.root;
+                    ShowKeys("training.press", target, Cap(key, playerJump.activateKey));
                     break;
                 case ArenaTraining.Stage.Chase:
                     action = "chase";
@@ -1877,32 +1900,43 @@ public class ArenaHUD : MonoBehaviour
                     key = "";
                     break;
                 case ArenaTraining.Stage.Ram:
+                case ArenaTraining.Stage.Smashed:
                     action = "ram";
+                    key = "";
+                    break;
+                case ArenaTraining.Stage.Target:
+                    action = "target";
                     key = "";
                     break;
                 case ArenaTraining.Stage.Boost:
                     action = "boost";
                     key = KeyName(playerNitro.activateKey);
                     target = nitroSlot.root;
+                    ShowKeys("training.press", target, Cap(key, playerNitro.activateKey));
                     break;
                 case ArenaTraining.Stage.Mine:
                     action = "mine";
                     key = KeyName(playerMines.dropKey);
                     target = minesSlot.root;
+                    ShowKeys("training.press", target, Cap(key, playerMines.dropKey));
                     break;
                 default:
                     action = "fire";
                     key = KeyName(playerGuns.fireKey);
                     target = gunsSlot.root;
+                    ShowKeys("training.hold", target, Cap(key, playerGuns.fireKey));
                     break;
             }
+            bool prompt = step == ArenaTraining.Stage.Countdown || step == ArenaTraining.Stage.Drive || step == ArenaTraining.Stage.Leap
+                || step == ArenaTraining.Stage.Mine || step == ArenaTraining.Stage.Boost || step == ArenaTraining.Stage.Fire;
+            if(!prompt) ShowKeys(null, null);
             string hintKey = "training." + action;
             trainingHint.text = Loc.F(touchMode && Loc.Has(hintKey + "_touch") ? hintKey + "_touch" : hintKey, key);
-            trainingCard.GetComponent<Image>().color = step == ArenaTraining.Stage.Mine
+            trainingCard.GetComponent<Image>().color = training.Frozen
                 ? new Color(0.33f, 0.05f, 0.02f, 0.94f) : PanelColor;
             TouchControls.ResetAll();
             if(touchRoot != null){
-                touchRoot.Find("Stick").gameObject.SetActive(step == ArenaTraining.Stage.Drive);
+                touchRoot.Find("Stick").gameObject.SetActive(step == ArenaTraining.Stage.Drive || step == ArenaTraining.Stage.Countdown);
             }
             trainingHighlight.gameObject.SetActive(target != null);
             if(target != null){
@@ -1916,18 +1950,185 @@ public class ArenaHUD : MonoBehaviour
         }else{
             trainingHighlight.color = new Color(1f, 0.62f, 0.16f, 0.28f + 0.14f * Mathf.Sin(Time.unscaledTime * 6f));
         }
+        AnimateKeyPrompt(step);
+        AnimateSplash(step);
+    }
+
+    // ------------------------------------------------------------------ экранные клавиши урока
+    // На ПК - нарисованные клавиши: нужная пульсирует, нажатая горит зелёным. На телефоне -
+    // прыгающая стрелка над кнопкой. В стоп-кадре экран темнеет, клавиши - по центру крупно.
+
+    class KeyCap
+    {
+        public string label;
+        public KeyCode key;
+        public RectTransform root;
+        public Image face;
+        public TMP_Text text;
+    }
+
+    static KeyCap Cap(string label, KeyCode key) => new KeyCap{ label = label, key = key };
+
+    readonly List<KeyCap> keyCaps = new List<KeyCap>();
+    RectTransform keysRoot, keysRow, pointerRoot, pointerTarget;
+    TMP_Text keysCaption, pointerLabel, trainingSplash;
+    Image trainingDim;
+    float shownCheerAt = -10f;
+    int shownCountdown = -1;
+    static readonly Color KeyIdle = new Color(0.86f, 0.88f, 0.93f);
+    static readonly Color KeyPressed = new Color(0.32f, 0.92f, 0.45f);
+
+    void BuildKeyPrompt()
+    {
+        Vector2 center = Vector2.one * 0.5f;
+        trainingDim = Img("Freeze", canvasRect, null, new Color(0.02f, 0.03f, 0.06f, 0.55f));
+        Stretch(trainingDim.rectTransform);
+        trainingDim.rectTransform.SetSiblingIndex(1);   // над городом, под кнопками и панелями
+        trainingDim.gameObject.SetActive(false);
+
+        keysRoot = NewRect("Keys", canvasRect, center, center, center, Vector2.zero, new Vector2(600f, 220f));
+        keysCaption = Txt("Caption", keysRoot, "", 30, AccentColor, TextAlignmentOptions.Center);
+        Place(keysCaption.rectTransform, center, center, new Vector2(0f, 82f), new Vector2(600f, 44f));
+        keysCaption.fontStyle = FontStyles.Bold;
+        keysCaption.characterSpacing = 8f;
+        keysRow = NewRect("Row", keysRoot, center, center, center, new Vector2(0f, -14f), new Vector2(600f, 130f));
+
+        pointerRoot = NewRect("Pointer", canvasRect, center, center, center, Vector2.zero, new Vector2(220f, 130f));
+        Image arrow = Img("Arrow", pointerRoot, TriangleSprite(), AccentColor);
+        Place(arrow.rectTransform, center, center, new Vector2(0f, -34f), new Vector2(64f, 52f));
+        arrow.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 180f);
+        pointerLabel = Txt("Verb", pointerRoot, "", 34, AccentColor, TextAlignmentOptions.Center);
+        Place(pointerLabel.rectTransform, center, center, new Vector2(0f, 26f), new Vector2(260f, 50f));
+        pointerLabel.fontStyle = FontStyles.Bold;
+        pointerLabel.characterSpacing = 6f;
+        pointerLabel.outlineWidth = 0.25f;
+        pointerLabel.outlineColor = new Color32(10, 12, 16, 255);
+
+        trainingSplash = Txt("Splash", canvasRect, "", 150, AccentColor, TextAlignmentOptions.Center, numberFontAsset);
+        Place(trainingSplash.rectTransform, center, center, new Vector2(0f, 90f), new Vector2(1400f, 220f));
+        trainingSplash.outlineWidth = 0.2f;
+        trainingSplash.outlineColor = new Color32(10, 12, 16, 255);
+        trainingSplash.gameObject.SetActive(false);
+        foreach(Graphic g in new Graphic[]{ trainingDim, arrow, pointerLabel, keysCaption, trainingSplash }) g.raycastTarget = false;
+        ShowKeys(null, null);
+    }
+
+    // captionKey == null - подсказка скрыта. touchTarget - кнопка, над которой стрелка на телефоне.
+    void ShowKeys(string captionKey, RectTransform touchTarget, params KeyCap[] caps)
+    {
+        foreach(KeyCap cap in keyCaps) Destroy(cap.root.gameObject);
+        keyCaps.Clear();
+        pointerTarget = captionKey != null && touchMode ? touchTarget : null;
+        string pointerVerb = touchStick != null && touchTarget == touchStick.baseRing ? "training.pull"
+            : captionKey == "training.hold" ? "training.hold" : "training.tap";
+        pointerRoot.gameObject.SetActive(pointerTarget != null);
+        if(pointerTarget != null) pointerLabel.text = Loc.T(pointerVerb);
+        bool show = captionKey != null && !touchMode && caps.Length > 0;
+        keysRoot.gameObject.SetActive(show);
+        if(!show) return;
+        keysCaption.text = Loc.T(captionKey);
+        Vector2 center = Vector2.one * 0.5f;
+        const float size = 116f, gap = 20f;
+        for(int i = 0; i < caps.Length; i++){
+            KeyCap cap = caps[i];
+            float width = Mathf.Max(size, 44f + 30f * cap.label.Length);
+            float x = (i - (caps.Length - 1) * 0.5f) * (size + gap);
+            cap.root = NewRect(cap.label, keysRow, center, center, center, new Vector2(x, 0f), new Vector2(width, size));
+            Image lip = Img("Lip", cap.root, RoundedSprite(), new Color(0.03f, 0.04f, 0.06f, 0.85f));
+            Stretch(lip.rectTransform);
+            lip.rectTransform.offsetMin = new Vector2(0f, -10f);
+            lip.rectTransform.offsetMax = new Vector2(0f, -10f);
+            cap.face = Img("Face", cap.root, RoundedSprite(), KeyIdle);
+            Stretch(cap.face.rectTransform);
+            cap.text = Txt("Label", cap.face.rectTransform, cap.label, cap.label.Length > 1 ? 40 : 64, PanelColor, TextAlignmentOptions.Center);
+            Stretch(cap.text.rectTransform);
+            cap.text.fontStyle = FontStyles.Bold;
+            lip.raycastTarget = cap.face.raycastTarget = cap.text.raycastTarget = false;
+            cap.root.gameObject.AddComponent<CanvasGroup>();
+            keyCaps.Add(cap);
+        }
+    }
+
+    bool WantedKey(KeyCap cap, ArenaTraining.Stage step)
+    {
+        if(step != ArenaTraining.Stage.Drive) return step != ArenaTraining.Stage.Countdown;
+        int dir = training.TurnHint;
+        return cap.key == KeyCode.UpArrow || (dir > 0 && cap.key == KeyCode.LeftArrow) || (dir < 0 && cap.key == KeyCode.RightArrow);
+    }
+
+    void AnimateKeyPrompt(ArenaTraining.Stage step)
+    {
+        bool frozen = training.Frozen;
+        trainingDim.gameObject.SetActive(frozen);
+        float t = Time.unscaledTime;
+        if(keysRoot.gameObject.activeSelf){
+            // В стоп-кадре - по центру и крупно, иначе - над панелью оружия.
+            Put(keysRoot, new Vector2(0.5f, frozen ? 0.5f : 0f), frozen ? new Vector2(0f, -60f) : new Vector2(0f, 150f), frozen ? 1.35f : 0.9f);
+            foreach(KeyCap cap in keyCaps){
+                bool pressed = Input.GetKey(cap.key);
+                bool wanted = WantedKey(cap, step);
+                float pulse = 0.5f + 0.5f * Mathf.Sin(t * 7f);
+                cap.face.color = pressed ? KeyPressed : wanted ? Color.Lerp(KeyIdle, AccentColor, pulse) : KeyIdle;
+                cap.root.GetComponent<CanvasGroup>().alpha = pressed || wanted ? 1f : 0.4f;
+                cap.face.rectTransform.anchoredPosition = new Vector2(0f, pressed ? -8f : 0f);
+                cap.root.localScale = Vector3.one * (wanted && !pressed ? 1f + 0.06f * pulse : 1f);
+            }
+        }
+        if(pointerTarget != null && pointerTarget.gameObject.activeInHierarchy){
+            Vector3 top = pointerTarget.TransformPoint(new Vector3(pointerTarget.rect.center.x, pointerTarget.rect.yMax, 0f));
+            pointerRoot.position = top;
+            pointerRoot.anchoredPosition += new Vector2(0f, 75f + 14f * Mathf.Abs(Mathf.Sin(t * 5f)));
+            pointerRoot.localScale = Vector3.one;
+        }
+    }
+
+    // Отсчёт 3-2-1 и крупные надписи ярких моментов (training.Cheer).
+    void AnimateSplash(ArenaTraining.Stage step)
+    {
+        float age;
+        if(step == ArenaTraining.Stage.Countdown){
+            const float beat = ArenaTraining.CountdownSeconds / 3f;
+            int digit = Mathf.Clamp(Mathf.CeilToInt((ArenaTraining.CountdownSeconds - training.StageTime) / beat), 1, 3);
+            if(digit != shownCountdown){
+                shownCountdown = digit;
+                trainingSplash.text = digit.ToString();
+                trainingSplash.color = Color.white;
+            }
+            age = Mathf.Repeat(training.StageTime, beat) / beat * 0.9f;
+        }else{
+            if(training.CheerAt != shownCheerAt){
+                shownCheerAt = training.CheerAt;
+                trainingSplash.text = Loc.T(training.Cheer);
+                trainingSplash.color = training.Cheer == "training.cheer_trophy" ? new Color(1f, 0.84f, 0.28f) : AccentColor;
+            }
+            age = (Time.unscaledTime - shownCheerAt) / 1.4f;
+        }
+        bool visible = age >= 0f && age < 1f && !string.IsNullOrEmpty(trainingSplash.text);
+        trainingSplash.gameObject.SetActive(visible);
+        if(!visible) return;
+        float punch = Mathf.Clamp01(age / 0.12f);
+        trainingSplash.rectTransform.localScale = Vector3.one * Mathf.Lerp(1.7f, 1f, punch * (2f - punch));
+        Color c = trainingSplash.color;
+        c.a = age < 0.75f ? 1f : 1f - (age - 0.75f) / 0.25f;
+        trainingSplash.color = c;
     }
 
     static int TrainingNumber(ArenaTraining.Stage step)
     {
         switch(step){
+            case ArenaTraining.Stage.Countdown:
             case ArenaTraining.Stage.Drive: return 1;
+            case ArenaTraining.Stage.Approach:
+            case ArenaTraining.Stage.Leap:
+            case ArenaTraining.Stage.Flight: return 2;
             case ArenaTraining.Stage.Chase:
             case ArenaTraining.Stage.Mine:
-            case ArenaTraining.Stage.Escape: return 2;
+            case ArenaTraining.Stage.Escape: return 3;
+            case ArenaTraining.Stage.Target:
             case ArenaTraining.Stage.Boost:
-            case ArenaTraining.Stage.Ram: return 3;
-            default: return 4;
+            case ArenaTraining.Stage.Ram:
+            case ArenaTraining.Stage.Smashed: return 4;
+            default: return 5;
         }
     }
 

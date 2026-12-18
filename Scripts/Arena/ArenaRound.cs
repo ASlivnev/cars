@@ -237,7 +237,8 @@ public class ArenaRound : MonoBehaviour
     {
         if(IsOver || AwaitingPlayerSelection || Paused) return;
         if(Training != null){
-            CrazyGamesBridge.SetGameplay(!Training.Frozen && Training.Step != ArenaTraining.Stage.Complete);
+            ArenaTraining.Stage step = Training.Step;
+            CrazyGamesBridge.SetGameplay(!Training.Frozen && step != ArenaTraining.Stage.Countdown && step != ArenaTraining.Stage.Complete);
             return;
         }
 
