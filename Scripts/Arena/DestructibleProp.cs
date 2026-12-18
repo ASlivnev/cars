@@ -386,6 +386,7 @@ public class DestructibleProp : MonoBehaviour
     // если стоит рядом - таранить бочку вплотную рискованно.
     void Explode(Vector3 center, CarHealth attacker)
     {
+        CameraFollow.ShakeAt(center, 0.7f);
         HashSet<CarHealth> damaged = new HashSet<CarHealth>();
         foreach(Collider col in Physics.OverlapSphere(center, explosionRadius)){
             CarHealth car = col.GetComponentInParent<CarHealth>();

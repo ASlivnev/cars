@@ -11,7 +11,7 @@ training.mine = Freeze frame! Drop a mine in their path
 training.escape = Mine deployed! Watch the car behind you
 training.boost = Freeze frame! Nitro — and ram the Lada
 training.ram = Totaled!
-training.fire = Shoot the barrels with the machine gun
+training.fire = Shoot the barrels — they blow up in a chain
 training.drive_touch = Push the stick up, toward the ring
 training.boost_touch = Freeze frame! Tap NITRO
 training.mine_touch = Freeze frame! Tap MINES
@@ -36,6 +36,8 @@ training.cheer_trophy = TROPHY!
 training.target = Lada ahead! Get ready to floor it
 training.cheer_barrel = BOOM!
 training.cheer_barrels = CLEAR!
+training.cheer_chase = CHASE!
+training.cheer_combo = COMBO ×{0}!
 # Main game language. Every key the game uses must be here: other languages fall back to it.
 # Format: key = text. {0}, {1} - values inserted by the game. \n - line break.
 # To add a language, copy this file as <code>.txt (de.txt, es.txt...) and translate the texts.

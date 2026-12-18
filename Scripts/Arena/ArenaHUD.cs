@@ -2098,8 +2098,9 @@ public class ArenaHUD : MonoBehaviour
         }else{
             if(training.CheerAt != shownCheerAt){
                 shownCheerAt = training.CheerAt;
-                trainingSplash.text = Loc.T(training.Cheer);
-                trainingSplash.color = training.Cheer == "training.cheer_trophy" ? new Color(1f, 0.84f, 0.28f) : AccentColor;
+                trainingSplash.text = Loc.F(training.Cheer, training.CheerCount);
+                trainingSplash.color = training.Cheer == "training.cheer_trophy" ? new Color(1f, 0.84f, 0.28f)
+                    : training.Cheer == "training.cheer_chase" ? new Color(1f, 0.25f, 0.2f) : AccentColor;
             }
             age = (Time.unscaledTime - shownCheerAt) / 1.4f;
         }

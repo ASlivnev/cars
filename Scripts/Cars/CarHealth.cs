@@ -263,6 +263,7 @@ public class CarHealth : MonoBehaviour
     {
         isDead = true;
         car.isPlayerControlled = false;
+        CameraFollow.ShakeAt(transform.position, 0.8f);
 
         // Фраг засчитывается только если известен атакующий (столкновение с другой машиной,
         // пуля) - смерть от стены или собственной мины ничей фраг не увеличивает.

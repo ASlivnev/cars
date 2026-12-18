@@ -45,6 +45,7 @@ public sealed class ArenaTraining : MonoBehaviour
 
     // Яркий момент: HUD показывает крупную надпись по ключу локализации.
     public string Cheer { get; private set; }
+    public int CheerCount { get; private set; }
     public float CheerAt { get; private set; } = -10f;
 
     public void Prepare(PrometeoCarController opponent, PrometeoCarController chaser)
@@ -116,9 +117,10 @@ public sealed class ArenaTraining : MonoBehaviour
         stageTime = 0f;
     }
 
-    void Celebrate(string key)
+    void Celebrate(string key, int count = 0)
     {
         Cheer = key;
+        CheerCount = count;
         CheerAt = Time.unscaledTime;
     }
 
@@ -199,8 +201,10 @@ public sealed class ArenaTraining : MonoBehaviour
             case Stage.Flight:
                 Cruise(body, 12f);
                 // Приземлились за баррикадой - начинается погоня.
-                if(body.position.z < barrierZ - 6f && stageTime > 0.6f && body.linearVelocity.y <= 0.1f && body.position.y < 1.2f) StartChase();
-                else if(stageTime > 4f) StartChase();
+                if(body.position.z < barrierZ - 6f && stageTime > 0.6f && body.linearVelocity.y <= 0.1f && body.position.y < 1.2f){
+                    CameraFollow.Shake(0.45f);
+                    StartChase();
+                }else if(stageTime > 4f) StartChase();
                 break;
             case Stage.Chase:
                 Cruise(body, 9f);
@@ -238,8 +242,11 @@ public sealed class ArenaTraining : MonoBehaviour
                 Cruise(body, 6f);
                 int left = BarrelsLeft;
                 if(left < shownBarrels){
+                    // Взрыв ломает соседние кучи в том же кадре - цепная реакция.
+                    int chain = shownBarrels - left;
                     shownBarrels = left;
-                    Celebrate(left == 0 ? "training.cheer_barrels" : "training.cheer_barrel");
+                    if(chain >= 2) Celebrate("training.cheer_combo", chain);
+                    else Celebrate(left == 0 ? "training.cheer_barrels" : "training.cheer_barrel");
                     if(left == 0) barrelsDoneAt = stageTime;
                 }
                 if((left == 0 && stageTime - barrelsDoneAt > 0.8f) || stageTime > 14f) Complete();
@@ -318,6 +325,7 @@ public sealed class ArenaTraining : MonoBehaviour
         pursuer.constraints = Lane;
         mines.AddMines(1, 1);
         mines.enabled = false;
+        if(Step != Stage.Escape) Celebrate("training.cheer_chase");
         Enter(Stage.Chase);
     }
 
@@ -356,6 +364,7 @@ public sealed class ArenaTraining : MonoBehaviour
         if(Step != Stage.Ram) return;
         Enter(Stage.Smashed);
         Celebrate("training.cheer_ram");
+        CameraFollow.Shake(1f);
         lada.constraints = RigidbodyConstraints.None;
         target.invulnerableUntil = 0f;
         target.TakeDamage(target.currentHealth + 1f, driver);
@@ -372,8 +381,11 @@ public sealed class ArenaTraining : MonoBehaviour
     {
         guns.enabled = true;
         if(barrelSource != null){
-            for(int i = 0; i < 3; i++){
-                Transform pile = Instantiate(barrelSource, new Vector3(body.position.x, 0f, body.position.z - 18f - 13f * i), Quaternion.Euler(0f, 90f * i, 0f));
+            // Одна куча, потом плотная группа из трёх: попадание в первую взрывает остальные.
+            float[] ahead = { 18f, 32f, 35f, 38f };
+            float[] side = { 0f, 0f, 1.6f, -1.6f };
+            for(int i = 0; i < ahead.Length; i++){
+                Transform pile = Instantiate(barrelSource, new Vector3(body.position.x + side[i], 0f, body.position.z - ahead[i]), Quaternion.Euler(0f, 90f * i, 0f));
                 pile.gameObject.SetActive(true);
                 if(pile.TryGetComponent(out DestructibleProp prop)) barrels.Add(prop);
             }

@@ -23,6 +23,20 @@ public class CameraFollow : MonoBehaviour {
 	static CameraFollow active;
 	float height;
 
+	// Тряска от взрывов и ударов: сила 0..1, гаснет примерно за полсекунды.
+	float trauma;
+
+	public static void Shake(float strength){
+		if(active != null) active.trauma = Mathf.Clamp01(Mathf.Max(active.trauma, strength));
+	}
+
+	// Взрыв в точке: чем дальше от машины игрока, тем слабее.
+	public static void ShakeAt(Vector3 position, float strength){
+		if(active == null || active.carTransform == null) return;
+		float distance = Vector3.Distance(position, active.carTransform.position);
+		Shake(strength * (1f - Mathf.Clamp01(distance / 35f)));
+	}
+
 	// Запас по краям: анимация уже работает, когда объект въезжает в кадр.
 	public static bool NearView(Vector3 position){
 		if(active == null || active.cam == null) return true;
@@ -54,6 +68,12 @@ public class CameraFollow : MonoBehaviour {
 		height = Mathf.Lerp(height, focus.y, 1f - Mathf.Exp(-lookSpeed * dt));
 		focus.y = height;
 		transform.position = focus + offset;
+		if(trauma > 0f){
+			trauma = Mathf.Max(0f, trauma - 2f * dt);
+			float amount = trauma * trauma * 1.6f, t = Time.time * 25f;
+			transform.position += transform.right * (Mathf.PerlinNoise(t, 0.3f) - 0.5f) * 2f * amount
+				+ transform.up * (Mathf.PerlinNoise(0.7f, t) - 0.5f) * 2f * amount;
+		}
 
 		if(cam != null && carController != null){
 			float speed = Mathf.InverseLerp(speedThreshold, speedThreshold + 45f, Mathf.Abs(carController.carSpeed));
